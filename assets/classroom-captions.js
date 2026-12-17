@@ -11,14 +11,18 @@ const style=document.createElement('style');style.textContent=`
 .video-head summary{cursor:pointer;font-size:13px;padding:8px}
 .caption-position-panel{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}
 .video-head .caption-position-panel button{padding:5px 8px;min-height:32px}
-.offline-player #ai-caption-bar{margin-top:8px;border-radius:8px}.caption-host{overflow:auto!important}.caption-host .screen{min-height:110px!important}
+.screen:has(.offline-player){min-height:78px;overflow:auto}
+.screen .offline-player{padding:10px 16px}
+.screen .offline-player audio{display:block;margin:0;width:100%}
+.screen:has(.offline-player)+#ai-caption-bar{border-left:3px solid var(--blue,#86b5ff);background:var(--callout,#273347);text-align:left;padding-left:18px}
+.caption-host{overflow:auto!important}.caption-host .screen{min-height:110px!important}
 .caption-host:fullscreen{display:flex;flex-direction:column;background:#10141b}.caption-host:fullscreen .screen{flex:1}
 @media print{#ai-captions-toggle,#ai-caption-bar{display:none!important}}
 `;document.head.append(style);
 let enabled=true;try{enabled=localStorage.getItem('siyuan-ai-captions-v1')!=='off'}catch{}
 const bar=document.createElement('div');bar.id='ai-caption-bar';bar.setAttribute('aria-label','课堂字幕');
 const screen=head.parentElement.querySelector('.screen');
-if(audio)audio.parentElement.append(bar);else screen.after(bar);
+screen.after(bar);
 if(!audio){
  const panel=head.parentElement;
  panel.classList.add('caption-host');
@@ -75,7 +79,7 @@ function draw(){
  const player=audio||videos.find(v=>v.id===id);
  const t=player.currentTime+(id==='computer'&&!locked?DATA.offset:0)-shift(id);
  const row=!locked&&rows.findLast(r=>r.start<=t&&t<r.end);
- const text=locked?'电脑路时间待校准，切换老师路可查看字幕':row?row.text:rows.length?'（当前无字幕）':'等待带时间逐字稿';
+ const text=locked?'电脑路时间待校准，切换老师路可查看字幕':row?row.text:rows.length?'此处暂无字幕，点击时间轴可跳至讲解':'等待带时间逐字稿';
  if(bar.textContent!==text){bar.textContent=text;bar.scrollTop=0;bar.dataset.empty=String(!row)}
 }
 button.onclick=()=>{enabled=!enabled;try{localStorage.setItem('siyuan-ai-captions-v1',enabled?'on':'off')}catch{}draw()};

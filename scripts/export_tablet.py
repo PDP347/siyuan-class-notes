@@ -6,6 +6,11 @@ data=json.loads((root/'lesson.json').read_text(encoding='utf8'))
 from lesson_quality import corrected_rows
 rows=corrected_rows(root,data)
 page=(root/'index.html').read_text(encoding='utf8')
+# Re-exporting a previously built page should use the current caption UI.
+caption_js=(Path(__file__).resolve().parents[1]/'assets/classroom-captions.js').read_text(encoding='utf-8-sig')
+caption_tag='<script id="classroom-captions">'+caption_js+'</script>'
+page=re.sub(r'<script id="classroom-captions">[\s\S]*?</script>','',page)
+page=page.replace('</html>',caption_tag+'</html>')
 page=re.sub(r'<script id="video-refresh-script">[\s\S]*?</script>','',page)
 page=re.sub(r'<a class="badge" href="tablet.html"[^>]*>.*?</a>','',page)
 css='''
@@ -25,9 +30,9 @@ audio_source=root/'audio-clear.ogg'
 if not audio_source.exists(): audio_source=root/'audio.ogg'
 if not audio.exists() or audio.stat().st_mtime < audio_source.stat().st_mtime:subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-i',str(audio_source),'-af','asetpts=N/SR/TB','-ac','1','-ar','24000','-codec:a','libmp3lame','-b:a','32k','-y',str(audio)],check=True)
 encoded=base64.b64encode(audio.read_bytes()).decode()
-player='<div class="screen"><div class="offline-player"><strong>课堂原声 · 离线回听</strong><p>已包含整节压缩音频。点击笔记或时间轴定位。<br>原视频请通过下方思源学堂入口登录观看。</p><audio id="offline-audio" controls preload="metadata" src="data:audio/mpeg;base64,'+encoded+'"></audio></div></div>'
+player='<div class="screen"><div class="offline-player"><audio id="offline-audio" controls preload="metadata" src="data:audio/mpeg;base64,'+encoded+'"></audio></div></div>'
 page=re.sub(r'<div class="screen">[\s\S]*?</div><div class="video-foot">',lambda m:player+'<div class="video-foot">',page,count=1)
-page=re.sub(r'<div class="video-head">[\s\S]*?</div><div class="screen">','<div class="video-head"><strong>课堂回听</strong><span class="badge">平板离线版</span></div><div class="screen">',page,count=1)
+page=re.sub(r'<div class="video-head">[\s\S]*?</div><div class="screen">','<div class="video-head"><strong>课堂原声</strong><span class="badge">平板离线版</span></div><div class="screen">',page,count=1)
 js='''
 const DATA=__DATA__,transcript=__ROWS__,$=id=>document.getElementById(id),audio=$('offline-audio');let position=0,filter='全部',pending=null;
 const fmt=t=>`${Math.floor(t/60).toString().padStart(2,'0')}:${Math.floor(t%60).toString().padStart(2,'0')}`;

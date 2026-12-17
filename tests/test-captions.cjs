@@ -14,7 +14,7 @@ function run(offline=false,verified=true){
  panel.requestFullscreen=()=>{doc.fullscreenElement=panel};
  const context={document:doc,transcript:[{start:0,end:2,text:'开头'},{start:4,end:6,text:'<公式>'}],DATA:{offset:1,offset_verified:verified},getComputedStyle:v=>v,window:new El(),setInterval(){},clearInterval(){}};
  vm.runInNewContext(fs.readFileSync(require('path').join(__dirname,'../assets/classroom-captions.js'),'utf8'),context);
- return {panel,doc,head,bar:(audio?screen:panel).children[0],audio,videos,buttons:head.children.at(-1).children[1].children};
+ return {panel,doc,head,bar:panel.children[0],audio,videos,buttons:head.children.at(-1).children[1].children};
 }
 const x=run(),[teacher,computer]=x.videos;
 assert.equal(x.bar.textContent,'开头');

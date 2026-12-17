@@ -25,7 +25,7 @@ function apply(){
  sizes.left=bound(sizes.left,width,250);main.style.gridTemplateColumns=`minmax(0,${sizes.left}fr) 14px minmax(0,${100-sizes.left}fr)`;
  main.style.height=Math.max(420,innerHeight-(head?.getBoundingClientRect().height||94))+'px';
  const height=right.getBoundingClientRect().height-14;
- const minVideo=right.querySelector('video')?Math.min(310,height-130):170;
+ const minVideo=right.querySelector('video')?Math.min(310,height-130):Math.min(300,height-130);
  sizes.top=Math.max(minVideo/Math.max(height,1)*100,bound(sizes.top,height,130));right.style.gridTemplateRows=`minmax(0,${sizes.top}fr) 14px minmax(0,${100-sizes.top}fr)`;
  for(const [h,v] of [[columns,sizes.left],[rows,sizes.top]]){h.setAttribute('aria-valuenow',Math.round(v));h.setAttribute('aria-valuemin','0');h.setAttribute('aria-valuemax','100');}
 }
