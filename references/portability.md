@@ -15,6 +15,6 @@
 
 依赖按需安装：`python -m pip install python-pptx Pillow` 用于 PPT；`python -m pip install faster-whisper opencv-python numpy` 用于语音/图像。ffmpeg 需在 PATH；ASR 模型另行提供。使用宿主当前模型完成笔记与视觉核查，不依赖 Codex CLI、用户特定缓存目录或某个模型厂商的密钥。
 
-可选 Edge/Chrome 更新视频扩展：打开扩展管理，启用开发者模式，加载 extension 文件夹；打开本机 18768 课堂页并刷新。此扩展仅负责当前指定回放更新，不提供课程目录同步。按宿主的安装授权规则由用户确认/操作。服务退出后网页中的在线回放无法通过代理继续加载，重启服务后需更新临时地址。
+请按 [Google Chrome](../INSTALL.md#google-chrome) 或 [Microsoft Edge](../INSTALL.md#microsoft-edge) 教程加载扩展。支持更新指定回放和收取已打开的旧版录播列表。按宿主的安装授权规则由用户确认/操作。服务退出后网页中的在线回放无法通过代理继续加载，重启服务后需更新临时地址。
 
 PPT 导出使用截图原图构成页面，不恢复源 PPT 的可编辑文字、动画和母版；若需要可编辑重建，应作为单独请求。

@@ -12,7 +12,7 @@ python scripts/serve_lesson.py --root OUTPUT_PARENT --batch --model auto --deps 
 
 `--deps` 在依赖已安装时可省略；默认 auto 首次可能下载模型。可传本机模型路径，或用 `--model none` 仅提取素材。
 
-在 Edge 或 Chrome 扩展管理页重新加载本包的 extension（版本 1.3.0），再刷新本地网页。浏览器登录旧版思源学堂，打开 http://127.0.0.1:18768/batch.html 。
+第一次使用按 [Google Chrome 安装步骤](../INSTALL.md#google-chrome) 或 [Microsoft Edge 安装步骤](../INSTALL.md#microsoft-edge) 加载扩展。更新后重新加载扩展并刷新学校和本地页面。浏览器登录旧版思源学堂，打开 http://127.0.0.1:18768/batch.html 。
 
 刷新学校录播列表和批处理页，点「收取已打开的旧版回放列表」。只收取已加载的条目，翻页后可重复收取，自动去重。默认最新在前，支持切换正序，默认不勾选。勾选后点「开始所选回放」，保留批处理页。若未识别到回放，检查扩展权限和学校页面，查看诊断计数。
 
