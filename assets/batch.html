@@ -1,13 +1,59 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>思源课堂 · 批量处理</title>
-<style>body{background:#171b22;color:#e6edf7;font:16px/1.7 system-ui;max-width:1100px;margin:40px auto;padding:20px}section{background:#222934;border:1px solid #39465a;padding:24px;border-radius:16px;margin:20px 0}textarea{box-sizing:border-box;width:100%;min-height:150px;background:#171b22;color:inherit;border:1px solid #526681;padding:14px;border-radius:10px}button,a{color:#bfd7ff}button{background:#304361;border:1px solid #567097;border-radius:8px;padding:10px 16px;margin:6px;cursor:pointer}small{color:#a7b6c9}.job{border-top:1px solid #3d495b;padding:16px 0}#status{color:#edc783}input{margin-right:12px}</style>
-<h1>思源课堂 · 批量处理</h1><p>一次选好回放，最多同时同步 3 节，后台逐节提取和转录。每节仍生成独立学习页。</p>
-<section><h2>从学校列表选择回放</h2><button id="sync">收取已打开的旧版回放列表</button><p>在同一浏览器打开课程的录播列表，再点上面的按钮。只读取已加载的回放；翻页或展开更多后可再次收取，自动去重。</p><details><summary>备用：手动添加链接</summary><textarea id="sources" aria-label="旧版回放链接，每行一个" placeholder="https://lms.xjtu.edu.cn/course/课程号/learning-activity#/活动号"></textarea><button id="add">添加到队列</button><small>每行一条；只添加课程录播，不添加作业或通知。重复链接自动忽略。</small></details></section>
-<section><button id="start">开始所选回放</button><button id="stop">暂停后续连接</button><button id="diagnose" hidden>导出列表诊断</button><p id="status" role="status">请先登录旧版思源学堂，并安装或重新加载 1.3.0 版连接扩展。</p><p><small>运行时保留此页面。未检测到电脑路会标记“待确认”，不会当作确定没有。学校要求登录或手动播放时仍需操作。</small></p><label for="sort-order">按上课时间排列：</label><select id="sort-order" style="background:#222934;color:#e6edf7;padding:10px;border:1px solid #567097;border-radius:8px"><option value="desc">倒序 · 最新在前</option><option value="asc">正序 · 最早在前</option></select><div id="jobs"></div></section>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--panel:#222934;--line:#374354;--soft:#a8b8cf;--accent:#aacaff}
+body{margin:0 auto;max-width:1420px;padding:clamp(20px,3.6vw,58px) 26px;background:#171b22;color:#e8eef7;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+h1,h2,p{margin:0}h1{font-size:28px;letter-spacing:.4px}h2{font-size:19px}header p,small,.muted{color:var(--soft)}header p{margin-top:4px}small{font-size:13px}
+.workspace{display:grid;grid-template-columns:clamp(230px,21%,285px) minmax(0,1fr);gap:20px;margin-top:26px;align-items:start}
+aside,section{background:var(--panel);border:1px solid var(--line);border-radius:16px}
+aside{position:sticky;top:20px;padding:19px 14px;max-height:calc(100vh - 40px);overflow:auto}
+aside h2{margin:0 10px 14px;display:flex;gap:10px;align-items:center}
+aside h2 span{font-size:13px;color:var(--soft);font-weight:400}
+#courses{display:grid;gap:5px}
+button,select,input,textarea{font:inherit}button,a{color:#bed6fb}button,select{background:#29374a;border:1px solid #455e80;border-radius:9px;padding:9px 14px;cursor:pointer;font-size:14px}
+select{padding-right:9px;color:#dfebfc;background:#1a212c}button:hover:not(:disabled){border-color:#86aeef;background:#344968}button:disabled{opacity:.6;cursor:wait}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #8bbdff;outline-offset:2px}
+#courses button{background:transparent;border-color:transparent;display:flex;align-items:center;gap:10px;min-height:48px;padding:9px 11px;font-size:15px;text-align:left;color:#cbd6e7;line-height:1.5}
+#courses button:hover{background:#293442}#courses button[aria-pressed=true]{background:#2f4260;border-color:#465f84;color:#e1edff}
+#courses button::before{content:"";width:7px;height:7px;border:1.5px solid #7993ba;border-radius:50%;flex:none}
+#courses button[aria-pressed=true]::before{background:#9cc7ff;border-color:#9cc7ff}
+#courses span{overflow-wrap:anywhere}#courses b{font-weight:500;font-size:13px;padding:2px 8px;border-radius:7px;color:#b5c5db;background:#181f2990;margin-left:auto;font-variant-numeric:tabular-nums}
+#courses button[aria-pressed=true] b{color:#dae9ff;background:#445e83}
+#side-info{margin:14px 9px 0;padding-top:15px;border-top:1px solid var(--line);display:block}
+main{min-width:0}section{padding:22px 25px;margin-bottom:18px}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.spread{justify-content:space-between}
+#sync,#start{background:#3962aa;color:white;border-color:#5381cf;font-weight:550}
+#sync:hover,#start:hover{background:#406dbb}
+.explain{margin-top:8px;font-size:14px;color:#b0bfd3}#status{color:#efd096;margin-top:12px;overflow-wrap:anywhere}
+details{margin-top:12px}summary{cursor:pointer;color:#a6bde2;font-size:14px;width:fit-content}textarea{display:block;width:100%;min-height:95px;background:#171b22;color:inherit;border:1px solid #526681;padding:14px;border-radius:10px;margin:10px 0}
+.picker{display:flex;gap:8px;align-items:center;color:#b7c5d9;font-size:14px}
+#actions{margin:17px 0 7px}#selection{color:#bbd4fd;font-size:14px}#jobs{margin-top:14px}
+.job{border-top:1px solid var(--line);padding:16px 0 12px}.job label{display:flex;gap:11px;align-items:baseline;cursor:pointer;overflow-wrap:anywhere}.job input{margin:0;flex:none;align-self:flex-start;margin-top:4px;width:16px;height:16px;accent-color:#699bff}
+.job .jobmeta{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin:8px 0 0 27px;font-size:13px}.job button{padding:5px 10px;font-size:13px}
+.job .state{color:#b1c4db;font-size:14px;margin-left:8px}.job[data-state=review] .state{color:#8adabe}.job[data-state=failed] .state{color:#ffb092}
+.empty{padding:26px 5px 10px;text-align:center;color:var(--soft);border-top:1px solid var(--line)}
+@media(max-width:850px){body{padding:20px 13px}h1{font-size:23px}.workspace{grid-template-columns:1fr;gap:12px;margin-top:16px}aside{position:static;max-height:none;padding:14px}aside h2{font-size:17px;margin:0 4px 8px}#courses{display:flex;overflow:auto}#courses button{flex:none;min-height:40px}#side-info{display:none}section{padding:16px}.job .jobmeta{gap:9px}#courses button::before{display:none}}
+</style>
+<header><h1>思源课堂 · 批量处理</h1><p>最多同时连接 3 节回放，后台逐节提取和转录。每节课单独生成学习页。</p></header>
+<div class="workspace">
+<aside><h2>我的课程 <span id="course-count"></span></h2><nav id="courses" aria-label="按课程筛选"></nav><small id="side-info">收取回放后可在这里切换课程。切换时会取消勾选，已开始的任务继续运行。</small></aside>
+<main>
+<section><div class="bar spread"><h2>从学校列表选择回放</h2><button id="sync">收取已打开的旧版回放列表</button></div>
+<p class="explain">在同一浏览器打开旧版课程的录播列表，换课或翻页后回到这里。只收取已加载的回放，重复条目自动合并。</p>
+<label class="picker" style="margin-top:10px;width:fit-content;cursor:pointer"><input type="checkbox" id="auto" checked style="margin:0;width:16px;height:16px;accent-color:#709fff">打开或返回此页时自动收取</label>
+<p id="status" role="status">请先登录旧版思源学堂，确认已启用回放连接扩展。</p>
+<details id="diagnostics" hidden><summary>收取详情</summary><small id="details"></small> <button id="diagnose">导出列表诊断</button></details>
+<details><summary>备用 · 手动添加链接</summary><textarea id="sources" aria-label="旧版回放链接，每行一个" placeholder="https://lms.xjtu.edu.cn/course/课程号/learning-activity#/活动号"></textarea><button id="add">添加到队列</button> <small>每行一条，只添加课程录播。重复链接自动忽略。</small></details></section>
+<section><div class="bar spread"><div><h2 id="course-heading">全部课程</h2><small id="total"></small></div>
+<label class="picker" for="sort-order">按上课时间 <select id="sort-order"><option value="desc">倒序 · 最新在前</option><option value="asc">正序 · 最早在前</option></select></label></div>
+<div class="bar" id="actions"><button id="start">开始所选回放</button><button id="stop">暂停后续连接</button><span id="selection"></span></div>
+<small>运行时请保留本页。电脑路未检出时显示「待确认」。学校要求登录或手动播放时仍需操作。</small>
+<div id="jobs"></div></section></main></div>
 <script>
 let latestDiagnostic=null;
 let running=false,selected=new Set(),rows=[],token;
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function ext(action,source){return new Promise((resolve,reject)=>{const id=crypto.randomUUID();const receive=e=>{if(e.source===window&&e.origin===location.origin&&e.data?.type==='siyuan-result'&&e.data.id===id){clearTimeout(timer);window.removeEventListener('message',receive);e.data.error?reject(Error(e.data.error)):resolve(e.data)}};const timer=setTimeout(()=>{window.removeEventListener('message',receive);reject(Error('扩展未连接，请重新加载扩展并刷新此页'))},5000);window.addEventListener('message',receive);window.postMessage({type:'siyuan-connect',id,action,source},location.origin)})}
+function ext(action,source){return new Promise((resolve,reject)=>{const id=crypto.randomUUID();const receive=e=>{if(e.source===window&&e.origin===location.origin&&e.data?.type==='siyuan-result'&&e.data.id===id){clearTimeout(timer);window.removeEventListener('message',receive);e.data.error?reject(Error(e.data.error)):resolve(e.data)}};const timer=setTimeout(()=>{window.removeEventListener('message',receive);reject(Error('扩展未连接，请重新加载扩展并刷新此页'))},action==='catalog'?16000:5000);window.addEventListener('message',receive);window.postMessage({type:'siyuan-connect',id,action,source},location.origin)})}
 async function post(path,data){token||=(await(await fetch('/api/session')).json()).token;const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify(data)});const result=await r.json();if(!r.ok)throw Error(result.error||'请求失败');return result}
 
 function lessonTime(row){
@@ -22,14 +68,165 @@ function sortJobs(jobs,order){return [...jobs].sort((a,b)=>{
  if(ta!==tb)return (order==='asc'?1:-1)*(ta-tb);
  return String(a.id).localeCompare(String(b.id),undefined,{numeric:true});
 })}
-$('sort-order').onchange=()=>refresh().catch(e=>$('status').textContent=e.message);
-
-async function refresh(){const data=await(await fetch('/api/batch',{cache:'no-store'})).json();rows=sortJobs(data.jobs,$('sort-order').value);$('jobs').replaceChildren();for(const row of rows){const d=document.createElement('div');d.className='job';const c=document.createElement('input');c.type='checkbox';c.checked=selected.has(row.id);c.disabled=row.state!=='queued';c.onchange=()=>c.checked?selected.add(row.id):selected.delete(row.id);const label=document.createElement('label');label.append(c,document.createTextNode((row.title||'回放 '+row.id)+' · '+row.message));const a=document.createElement('a');a.href=row.source;a.target='_blank';a.rel='noopener';a.textContent='学校回放';d.append(label,document.createElement('br'),a);if(row.state==='failed'||row.state==='review'||(row.state==='connecting'&&!running)){const b=document.createElement('button');b.textContent='重新检测 / 续跑';b.onclick=async()=>{try{await post('/api/batch',{action:'retry',lesson:row.id});selected.add(row.id);await refresh()}catch(e){$('status').textContent=e.message}};d.append(b)}const small=document.createElement('small');small.textContent='　电脑路：'+(row.computer==='present'?'已检测':'待确认');for(const [k,name] of [['audio','音频'],['frames','抽帧'],['transcribe','转录']]){
- if(Number.isFinite(row.elapsed?.[k]))small.textContent+=' · '+name+(k==='transcribe'&&row.device?((row.device==='cuda'?' GPU':' CPU')+' '+(row.model||'')):'')+' '+row.elapsed[k]+' 秒';
-}d.append(small);$('jobs').append(d)}return data}
-$('sync').onclick=async()=>{try{const ping=await ext('ping');if(!ping.catalog)throw Error('请重新加载 1.3.0 版扩展，并刷新学校列表和本页');const result=await ext('catalog');const d=result.diagnostic||{};latestDiagnostic=d;$('diagnose').hidden=false;const details='学校页 '+(d.pages||0)+' 个，已读取框架 '+(d.frames||0)+' 个，回放行 '+(d.rows||0)+' 条，缺少入口 '+(d.missingEntry||0)+' 条，入口歧义 '+(d.ambiguous||0)+' 条，读取失败 '+(d.failedPages||0)+' 页，活动编号匹配 '+(d.angularMatched||0)+' 条，活动数据不可读 '+(d.angularUnavailable||0)+' 条';if(!result.replays?.length)throw Error('未收取回放：'+details+'。请点击“导出列表诊断”，将文件发给助手。');await post('/api/batch',{action:'add',sources:result.replays.map(r=>r.source),titles:Object.fromEntries(result.replays.map(r=>[r.source,r.title]))});await refresh();$('status').textContent='已收取 '+result.replays.length+' 条已加载回放，请勾选后开始。'+details+'。其他分页尚未收取。'}catch(e){$('status').textContent=e.message}};
+// Course identity is the legacy LMS course ID. Titles are display labels only.
+const courseOf=source=>String(source).match(/^https:\/\/lms\.xjtu\.edu\.cn\/course\/(\d+)\/learning-activity#\/\d+$/)?.[1]||'unknown';
+function courseName(title){
+ const prefix=String(title||'').split(/\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}/)[0].trim();
+ // Leave spaces within course names intact. Strip only a trailing room code.
+ const name=prefix.replace(/\s+\S*[-－]\S*\d+\S*$/u,'').trim();
+ return /^(?:课堂)?回放(?:\s*\d+)?$/.test(name)?'':name;
+}
+function getSetting(key){try{return sessionStorage.getItem('sy-batch-'+key)}catch{return null}}
+function setSetting(key,value){try{sessionStorage.setItem('sy-batch-'+key,value)}catch{}}
+let activeCourse=getSetting('course'),groups=new Map(),lastSnapshot='',lastCourses='',scanning=false;
+let request=0,applied=0,choice=0,lastScan='';
+function belongs(row){return activeCourse==='all'||courseOf(row.source)===activeCourse}
+function updateCount(){$('selection').textContent='已选 '+selected.size+' 节'}
+function choose(id){
+ if(activeCourse!==id){selected.clear();activeCourse=id;setSetting('course',id)}
+ drawList();
+}
+function drawList(){
+ const options=[['all',{name:'全部课程',count:rows.length}],...groups];
+ const signature=JSON.stringify(options);
+ if(signature!==lastCourses){
+  lastCourses=signature;
+  $('course-count').textContent=groups.size+' 门';
+  $('courses').replaceChildren(...options.map(([id,item])=>{
+   const b=document.createElement('button'),s=document.createElement('span'),n=document.createElement('b');
+   b.type='button';b.dataset.course=id;s.textContent=item.name;n.textContent=item.count;
+   b.title=item.name+(/^\d+$/.test(id)?' · 课程号 '+id:'');b.append(s,n);
+   b.onclick=()=>{choice++;choose(id)};return b;
+  }));
+ }
+ for(const b of $('courses').children)b.setAttribute('aria-pressed',String(b.dataset.course===activeCourse));
+ const shown=rows.filter(belongs),available=new Set(shown.filter(r=>r.state==='queued').map(r=>r.id));
+ for(const id of selected)if(!available.has(id))selected.delete(id);
+ $('course-heading').textContent=groups.get(activeCourse)?.name||'全部课程';
+ $('total').textContent='共 '+shown.length+' 条回放 · '+available.size+' 条可勾选';
+ updateCount();
+ const list=shown.map(jobElement);
+ if(!shown.length){
+  const empty=document.createElement('div');empty.className='empty';
+  empty.textContent='打开旧版课程的录播列表，回到这里即可收取。';list.push(empty);
+ }
+ $('jobs').replaceChildren(...list);
+}
+function jobElement(row){
+ const d=document.createElement('div');d.className='job';d.dataset.state=row.state;
+ const c=document.createElement('input');c.type='checkbox';c.checked=selected.has(row.id);c.disabled=row.state!=='queued';
+ c.onchange=()=>{if(c.checked)selected.add(row.id);else selected.delete(row.id);updateCount()};
+ const label=document.createElement('label'),title=document.createElement('span'),state=document.createElement('span');
+ state.className='state';state.textContent=row.message;title.append(row.title||'回放 '+row.id,state);label.append(c,title);
+ const meta=document.createElement('div');meta.className='jobmeta';
+ const a=document.createElement('a');a.href=row.source;a.target='_blank';a.rel='noopener';a.textContent='学校回放';meta.append(a);
+ if(row.state==='failed'||row.state==='review'||(row.state==='connecting'&&!running)){
+  const b=document.createElement('button');b.textContent='重新检测 / 续跑';
+  b.onclick=async()=>{try{
+   await post('/api/batch',{action:'retry',lesson:row.id});
+   if(belongs(row))selected.add(row.id);
+   await refresh();
+  }catch(e){reportError(e)}};meta.append(b);
+ }
+ const small=document.createElement('small');small.textContent='电脑路：'+(row.computer==='present'?'已检测':'待确认');
+ for(const [k,name] of [['audio','音频'],['frames','抽帧'],['transcribe','转录']]){
+  if(Number.isFinite(row.elapsed?.[k]))small.textContent+=' · '+name+(k==='transcribe'&&row.device?((row.device==='cuda'?' GPU':' CPU')+' '+(row.model||'')):'')+' '+row.elapsed[k]+' 秒';
+ }
+ meta.append(small);d.append(label,meta);return d;
+}
+function render(jobs){
+ const signature=JSON.stringify([jobs,$('sort-order').value,running]);
+ if(lastSnapshot===signature)return;
+ lastSnapshot=signature;groups=new Map();
+ for(const row of jobs){
+  const id=courseOf(row.source);
+  if(!groups.has(id))groups.set(id,{count:0,names:new Map()});
+  const g=groups.get(id),name=courseName(row.title);g.count++;
+  if(name)g.names.set(name,(g.names.get(name)||0)+1);
+ }
+ const repeats=new Set(),seen=new Set();
+ for(const [id,g] of groups){
+  g.name=[...g.names].sort((a,b)=>b[1]-a[1])[0]?.[0]||(id==='unknown'?'未识别课程':'课程 '+id);
+  if(seen.has(g.name))repeats.add(g.name);seen.add(g.name);delete g.names;
+ }
+ for(const [id,g] of groups)if(repeats.has(g.name))g.name+=' · '+id;
+ // All jobs stay visible to the background connection loop, even across filter changes.
+ rows=sortJobs(jobs,$('sort-order').value);
+ if(activeCourse!=='all'&&!groups.has(activeCourse))activeCourse=jobs.length?courseOf(jobs.at(-1).source):'all';
+ drawList();
+}
+async function refresh(){
+ const seq=++request;
+ const response=await fetch('/api/batch',{cache:'no-store'});
+ if(!response.ok)throw Error('无法读取本机回放队列，请检查批处理服务。');
+ const data=await response.json();
+ if(seq>applied){applied=seq;render(data.jobs)}
+ return data;
+}
+function reportError(e){$('status').textContent=e.message}
+$('sort-order').onchange=()=>{rows=sortJobs(rows,$('sort-order').value);drawList()};
+async function mergeReplays(items){
+ const known=new Map(rows.map(r=>[r.source,r])),fresh=items.filter(r=>!known.has(r.source));
+ const missing=items.filter(r=>!known.has(r.source)||(!courseName(known.get(r.source).title)&&courseName(r.title)));
+ // Keep each JSON POST below the service's 32 KiB limit even with long CJK names.
+ for(let i=0;i<missing.length;i+=20){
+  const chunk=missing.slice(i,i+20);
+  await post('/api/batch',{action:'add',sources:chunk.map(r=>r.source),titles:Object.fromEntries(chunk.filter(r=>r.title).map(r=>[r.source,r.title]))});
+ }
+ if(missing.length)await refresh();
+ return fresh;
+}
+async function collect(automatic=false){
+ if(scanning||(automatic&&(!$('auto').checked||running||document.hidden)))return;
+ scanning=true;$('sync').disabled=true;const before=choice;
+ try{
+  if(!automatic)$('status').textContent='正在读取已打开的录播列表…';
+  const ping=await ext('ping');
+  if(!ping.catalog)throw Error('请重新加载回放连接扩展，并刷新学校列表和本页');
+  const result=await ext('catalog'),d=result.diagnostic||{};
+  latestDiagnostic=d;$('diagnostics').hidden=false;
+  const details='学校页 '+(d.pages||0)+' 个，已读取框架 '+(d.frames||0)+' 个，回放行 '+(d.rows||0)+' 条，缺少入口 '+(d.missingEntry||0)+' 条，入口歧义 '+(d.ambiguous||0)+' 条，读取失败 '+(d.failedPages||0)+' 页，活动编号匹配 '+(d.angularMatched||0)+' 条，活动数据不可读 '+(d.angularUnavailable||0)+' 条。';
+  $('details').textContent=details;
+  const items=[...new Map((result.replays||[]).filter(r=>courseOf(r.source)!=='unknown').map(r=>[r.source,r])).values()];
+  if(!items.length){
+   lastScan='';
+   $('status').textContent='未读到旧版录播列表，已保留历史课程。请在同一浏览器打开能看到影片长度的课程录播列表，再点收取。';
+   return;
+  }
+  const ids=new Set(items.map(r=>courseOf(r.source)));
+  const key=JSON.stringify([result.preferredCourse,result.accessed,items.map(r=>r.source).sort()]);
+  if(automatic&&key===lastScan)return;
+  const fresh=await mergeReplays(items);
+  const addedIds=new Set(fresh.map(r=>courseOf(r.source)));
+  const preferred=ids.has(result.preferredCourse)?result.preferredCourse:
+   ids.size===1?[...ids][0]:addedIds.size===1?[...addedIds][0]:null;
+  if(before===choice&&preferred&&groups.has(preferred)&&!(automatic&&selected.size))choose(preferred);
+  const names=[...ids].map(id=>groups.get(id)?.name||'课程 '+id);
+  const label=names.length<=2?names.join('、'):names.length+' 门课程';
+  lastScan=key;
+  $('status').textContent='已收取 '+label+' 的 '+items.length+' 条回放，新增 '+fresh.length+' 条，已有 '+(items.length-fresh.length)+' 条。'+
+    (ids.size>1?'可在左侧切换课程。':activeCourse!==preferred?'已保留当前选择，可在左侧切换课程。':'仅收取已加载的分页。');
+ }catch(e){reportError(e)}
+ finally{scanning=false;$('sync').disabled=false}
+}
+$('sync').onclick=()=>collect();
+$('auto').checked=getSetting('auto')!=='off';
+let timer;
+function schedule(){clearTimeout(timer);if(!document.hidden&&$('auto').checked)timer=setTimeout(()=>collect(true),450)}
+$('auto').onchange=()=>{setSetting('auto',$('auto').checked?'on':'off');schedule()};
+document.addEventListener('visibilitychange',schedule);
+window.addEventListener('focus',schedule);
 $('diagnose').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(latestDiagnostic,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='siyuan-list-diagnostic.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-$('add').onclick=async()=>{try{const urls=$('sources').value.split(/\s+/).filter(Boolean);const data=await post('/api/batch',{action:'add',sources:urls});await refresh();$('status').textContent='已添加，请勾选后开始'}catch(e){$('status').textContent=e.message}};
+$('add').onclick=async()=>{
+ try{
+  const urls=[...new Set($('sources').value.split(/\s+/).filter(Boolean))];
+  if(!urls.length||urls.some(u=>courseOf(u)==='unknown'))throw Error('请填写旧版回放链接，每行一条。');
+  const fresh=await mergeReplays(urls.map(source=>({source})));
+  const ids=new Set(urls.map(courseOf));
+  choose(ids.size===1?[...ids][0]:'all');
+  $('status').textContent='已添加 '+fresh.length+' 条，已有 '+(urls.length-fresh.length)+' 条。请勾选后开始。';
+ }catch(e){reportError(e)}
+};
 $('stop').onclick=()=>{running=false;$('status').textContent='已暂停后续连接；当前连接及已开始的素材处理会完成'};
 
 async function connectOne(row){
@@ -51,7 +248,7 @@ async function connectOne(row){
 }
 $('start').onclick=async()=>{
  if(running)return;
- const batch=new Set(selected),inflight=new Map();
+ const batch=new Set(rows.filter(r=>belongs(r)&&r.state==='queued'&&selected.has(r.id)).map(r=>r.id)),inflight=new Map();
  if(!batch.size){$('status').textContent='请先勾选需要同步的回放';return}
  running=true;$('start').disabled=true;
  try{
@@ -76,5 +273,5 @@ $('start').onclick=async()=>{
  finally{running=false;$('start').disabled=false}
 };
 
-refresh().catch(e=>$('status').textContent=e.message);setInterval(()=>refresh().catch(()=>{}),5000);
+refresh().then(schedule).catch(reportError);setInterval(()=>refresh().catch(reportError),5000);
 </script></html>

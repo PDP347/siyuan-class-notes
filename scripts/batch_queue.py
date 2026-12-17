@@ -49,8 +49,15 @@ class BatchQueue:
                 raise ValueError('仅支持旧版思源学堂的完整回放链接')
             parsed.append((source, match[2]))
         with self.lock:
+            by_id = {row['id']: row for row in self.rows}
             for source, ident in parsed:
-                if any(x['id'] == ident for x in self.rows):
+                existing = by_id.get(ident)
+                if existing is not None:
+                    # A later catalog scan can supply a name for a manually added URL.
+                    title = (titles or {}).get(source)
+                    if (existing.get('source') == source and isinstance(title, str) and title.strip()
+                            and existing.get('title') in (None, '', '课堂回放', '回放 ' + ident, '课堂回放 ' + ident)):
+                        existing['title'] = title.strip()[:200]
                     continue
                 folder = self.root / ident
                 folder.mkdir(exist_ok=True)
@@ -60,6 +67,7 @@ class BatchQueue:
                         'has_computer': None, 'media_prefix': '/media/' + ident,
                         'slides': [], 'events': []}, ensure_ascii=False), encoding='utf8')
                 self.rows.append({'id': ident, 'source': source, 'title': str((titles or {}).get(source, '回放 ' + ident))[:200], 'state': 'queued', 'message': '等待连接', 'computer': 'unknown'})
+                by_id[ident] = self.rows[-1]
             self.save()
         return self.snapshot()
 

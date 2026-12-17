@@ -1,0 +1,73 @@
+// Optional integration test. Requires Playwright and Chromium. All LMS and HTTP responses are fixtures.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {chromium}=require('playwright');
+const source=(c,id)=>'https://lms.xjtu.edu.cn/course/'+c+'/learning-activity#/'+id;
+function replay(c,n,name,date='2026-11-09',room='北楼-108'){
+ return {id:String(n),source:source(c,n),title:name+' '+room+' '+date+' 10:00:00-10:50:00',state:'queued',message:'等待连接'};
+}
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.PW_CHROME||undefined});
+ try{
+ const html=fs.readFileSync(path.join(__dirname,'../assets/batch.html'),'utf8');
+ const page=await browser.newPage({viewport:{width:1450,height:900}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(4500);
+ const jobs=[replay(81,121,'动力学','2026-12-12'),replay(81,122,'动力学','2026-12-14')];
+ const item=replay(89,200,'材料力学','2026-10-10');
+ const calls=[];
+ await page.route('**/*',r=>{
+  const p=new URL(r.request().url()).pathname;
+  if(p==='/batch.html')return r.fulfill({contentType:'text/html',body:html});
+  if(p==='/api/session')return r.fulfill({json:{token:'test'}});
+  if(p!=='/api/batch')return r.abort();
+  if(r.request().method()==='POST'){
+   const data=r.request().postDataJSON();calls.push(data.action);
+   if(data.action==='add')for(const url of data.sources){
+    if(!jobs.some(j=>j.source===url))jobs.push({source:url,id:url.split('/').at(-1),title:data.titles[url],state:'queued',message:'等待连接'});
+   }
+  }
+  return r.fulfill({json:{jobs,parallel_sync:3}});
+ });
+ await page.addInitScript(first=>{
+  window.catalog={replays:[first]};window.reads=0;
+  window.addEventListener('message',e=>{
+   if(e.data?.type!=='siyuan-connect')return;
+   const {action,id}=e.data;
+   if(action==='catalog')window.reads++;
+   window.postMessage({type:'siyuan-result',id,...(action==='ping'?{catalog:true}:window.catalog)},location.origin);
+  });
+ },item);
+ await page.goto('http://localhost:49876/batch.html');
+ const waitName=v=>page.waitForFunction(t=>document.querySelector('#course-heading').textContent===t,v);
+ const scan=async c=>{await page.evaluate(next=>{window.catalog=next},c);await page.click('#sync');await page.waitForSelector('#sync:enabled')};
+ const button=id=>page.locator('[data-course="'+id+'"]');
+ const visible=()=>page.locator('#jobs .job').count();
+ await waitName('材料力学');assert.equal(await visible(),1);assert.equal(await page.locator('.job input:checked').count(),0);
+ await button(81).click();assert.equal(await visible(),2);
+ assert.match(await page.locator('.job').first().textContent(),/12-14/);
+ await page.selectOption('#sort-order','asc');assert.match(await page.locator('.job').first().textContent(),/12-12/);
+ await page.locator('.job input').first().check();await button(89).click();await button(81).click();
+ assert.equal(await page.locator('.job input:checked').count(),0);
+ const other=replay(89,201,'材料力学','2026-11-02','东校区-212');
+ await scan({replays:[item,other,item]});await waitName('材料力学');assert.equal(await visible(),2);
+ const third=replay(909,1800,'Advanced English III');
+ await page.evaluate(r=>{window.catalog=r;window.dispatchEvent(new Event('focus'))},{replays:[item,third],preferredCourse:'909',accessed:19});
+ await waitName('Advanced English III');assert.equal(await visible(),1);
+ await page.locator('.job input').check();
+ const another=replay(777,3000,'材料力学');
+ await page.evaluate(r=>{window.catalog=r;window.dispatchEvent(new Event('focus'))},{replays:[another],preferredCourse:'777',accessed:27});
+ await button(777).waitFor();assert.equal(await page.locator('.job input:checked').count(),1);
+ assert.match(await button(777).textContent(),/材料力学 · 777/);
+ await page.locator('#start').click({trial:true});
+ await scan({replays:[]});assert.equal(await visible(),1);
+ await page.uncheck('#auto');const reads=await page.evaluate(()=>window.reads);
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForTimeout(600);
+ assert.equal(await page.evaluate(()=>window.reads),reads);
+ await scan({replays:Array.from({length:119},(_,i)=>replay(9123,i+4000,'近代光学'))});
+ assert.equal(await visible(),119);
+ await button('all').click();assert.equal(await visible(),125);
+ await page.setViewportSize({width:440,height:800});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.ok(calls.every(action=>action==='add'));assert.deepEqual(errors,[]);
+ console.log('PASS: automatic collection, variable course IDs, paging, recent tab, same name, hidden selections, sorting, empty response, opt-out, 119-row import, mobile, no automatic starts.');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

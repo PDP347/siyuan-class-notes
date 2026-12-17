@@ -15,6 +15,17 @@ class QueueTests(unittest.TestCase):
         self.q = BatchQueue(self.root, self.media, 'test-model', runner=lambda mode, out:self.calls.append(mode))
     def tearDown(self):
         self.temp.cleanup()
+    def test_catalog_upgrades_manual_title_without_resetting_task(self):
+        url = source(26)
+        title = '示例课 南楼-302 2026-10-10 14:00'
+        self.q.add([url, url])
+        self.q.action('claim', '26')
+        self.q.add([url], {url: title})
+        self.q.add([url], {url: '另一标题'})
+        jobs = self.q.snapshot()['jobs']
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual((jobs[0]['title'], jobs[0]['state']), (title, 'connecting'))
+
     def connect(self, ident='10'):
         self.q.add([source(ident)])
         self.q.action('claim', ident)
@@ -34,7 +45,7 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(self.calls,['audio','transcribe'])
         self.assertEqual(self.q.rows[0]['computer'],'unknown')
         self.assertEqual(self.q.rows[0]['state'],'review')
-        self.assertNotIn('SECRET',self.q.file.read_text())
+        self.assertNotIn('SECRET',self.q.file.read_text(encoding='utf8'))
     def test_dual_and_resume(self):
         self.connect();self.media['10']['computer']='https://media.xjtu.edu.cn/computer'
         folder=self.root/'10'
@@ -45,7 +56,7 @@ class QueueTests(unittest.TestCase):
         self.q.runner=lambda *args: (_ for _ in ()).throw(RuntimeError('secret url'))
         self.q.step();self.assertEqual(self.q.rows[0]['state'],'queued')
         self.assertEqual(self.q.rows[1]['state'],'queued')
-        self.assertNotIn('secret url',self.q.file.read_text())
+        self.assertNotIn('secret url',self.q.file.read_text(encoding='utf8'))
     def test_three_connections_and_restart(self):
         self.q.add([source('10'),source('11'),source('12'),source('13')]);self.q.action('claim','10')
         self.q.action('claim','11');self.q.action('claim','12')

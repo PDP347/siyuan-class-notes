@@ -20,14 +20,30 @@ async function handle(m,s){
  if(!s.url?.startsWith(LOCAL))return {};
  if(m.type==='catalog'){
   const tabs=await chrome.tabs.query({url:'https://lms.xjtu.edu.cn/*'}),found=new Map();
+  // Prefer the last visited tab that actually yielded recordings. Background
+  // players and unrelated LMS pages must not decide which course to show.
+  let accessed=0,preferredCourse=null;
   const diagnostic={pages:tabs.length,frames:0,rows:0,missingEntry:0,ambiguous:0,failedPages:0,angularMatched:0,angularUnavailable:0,samples:[]};
   for(const tab of tabs){try{
    const frames=await chrome.scripting.executeScript({target:{tabId:tab.id,allFrames:true},world:'MAIN',files:['catalog.js']});
-   for(const frame of frames){if(!frame.result)continue;diagnostic.frames++;diagnostic.samples.push(...(frame.result.diagnostic?.samples||[]).slice(0,2));for(const key of ['rows','missingEntry','ambiguous','angularMatched','angularUnavailable'])diagnostic[key]+=frame.result.diagnostic?.[key]||0;for(const row of frame.result.replays||[])if(activity(row.source))found.set(row.source,row);}
+   const courses=new Set();
+   for(const frame of frames){
+    if(!frame.result)continue;
+    diagnostic.frames++;
+    diagnostic.samples.push(...(frame.result.diagnostic?.samples||[]).slice(0,2));
+    for(const key of ['rows','missingEntry','ambiguous','angularMatched','angularUnavailable'])diagnostic[key]+=frame.result.diagnostic?.[key]||0;
+    for(const row of frame.result.replays||[]){
+     const id=row.source?.match(/^https:\/\/lms\.xjtu\.edu\.cn\/course\/(\d+)\/learning-activity#\/\d+$/)?.[1];
+     if(id){courses.add(id);found.set(row.source,row)}
+    }
+   }
+   if(courses.size===1&&tab.lastAccessed>accessed){
+    accessed=tab.lastAccessed;preferredCourse=[...courses][0];
+   }
   }catch{diagnostic.failedPages++;}}
-  return {ok:true,replays:[...found.values()],diagnostic};
+  return {ok:true,replays:[...found.values()],diagnostic,preferredCourse,accessed};
  }
- if(m.type==='ping')return {ok:true,version:'1.3.0',batch:true,catalog:true};
+ if(m.type==='ping')return {ok:true,version:'1.3.1',batch:true,catalog:true};
  if(m.type==='close'){
   for(const [id,j] of Object.entries(state.jobs))if(j.owner===s.tab.id&&j.source===m.source){delete state.jobs[id];try{await chrome.tabs.remove(Number(id));}catch{}}
   await save();return {ok:true};

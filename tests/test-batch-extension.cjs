@@ -15,4 +15,11 @@ assert.equal((await send({type:'poll',source:b})).media.teacher,'https://media.x
 assert.equal(Object.keys(await send({type:'poll',source:a},{url:'https://evil.test',tab:{id:99}})).length,0);
 await send({type:'close',source:a});assert.deepEqual(removed,[1]);assert.equal((await send({type:'poll',source:b})).media.teacher,'https://media.xjtu.edu.cn/b');
 console.log('PASS: source isolation, owner close, untrusted sender, batch capability');
+chrome.tabs.query=async()=>[{id:71,lastAccessed:200},{id:72,lastAccessed:100},{id:73,lastAccessed:300}];
+const newer='https://lms.xjtu.edu.cn/course/997/learning-activity#/300';
+chrome.scripting={executeScript:async({target})=>[{result:{replays:({71:[newer,newer],72:[a],73:[]})[target.tabId].map(source=>({source}))}}]};
+const catalog=await send({type:'catalog'});
+assert.equal(catalog.preferredCourse,'997');
+assert.equal(catalog.replays.length,2);
+console.log('PASS: prefer latest recording list, ignore unrelated LMS tabs, merge duplicates');
 })().catch(e=>{console.error(e);process.exit(1)});
