@@ -1,14 +1,16 @@
 {
   "manifest_version": 3,
-  "name": "鎬濇簮璇惧爞鍥炴斁杩炴帴",
-  "version": "1.0.0",
+  "name": "思源课堂回放连接",
+  "version": "1.2.3",
   "permissions": [
     "tabs",
-    "storage"
+    "storage",
+    "scripting"
   ],
   "host_permissions": [
     "https://lms.xjtu.edu.cn/*",
-    "https://rms-v5.xjtu.edu.cn/*"
+    "https://rms-v5.xjtu.edu.cn/*",
+    "https://lms-new.xjtu.edu.cn/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -25,7 +27,8 @@
     {
       "matches": [
         "https://lms.xjtu.edu.cn/*",
-        "https://rms-v5.xjtu.edu.cn/*"
+        "https://rms-v5.xjtu.edu.cn/*",
+        "https://lms-new.xjtu.edu.cn/*"
       ],
       "all_frames": true,
       "js": [

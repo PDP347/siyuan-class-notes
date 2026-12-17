@@ -1,0 +1,17 @@
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
+let state,listener,removed=[],n=0;
+const chrome={storage:{session:{get:async()=>({state}),set:async v=>{state=structuredClone(v.state)}}},tabs:{create:async()=>({id:++n}),remove:async id=>removed.push(id),onRemoved:{addListener(){}}},runtime:{onMessage:{addListener(fn){listener=fn}}}};
+vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../extension/background.js'),'utf8'),{chrome,URL,Date,Promise,Object,Error,Number});
+const local={url:'http://127.0.0.1:18768/batch.html',tab:{id:99}},school=id=>({url:'https://rms-v5.xjtu.edu.cn/player',tab:{id}});
+const send=(m,s=local)=>new Promise(r=>listener(m,s,r));
+(async()=>{const a='https://lms.xjtu.edu.cn/course/1/learning-activity#/10',b='https://lms.xjtu.edu.cn/course/1/learning-activity#/11';
+assert.equal((await send({type:'ping'})).batch,true);
+await send({type:'open',source:a});await send({type:'open',source:b});
+await send({type:'capture',media:{teacher:'https://media.xjtu.edu.cn/a'}},school(1));
+await send({type:'capture',media:{teacher:'https://media.xjtu.edu.cn/b'}},school(2));
+assert.equal((await send({type:'poll',source:a})).media.teacher,'https://media.xjtu.edu.cn/a');
+assert.equal((await send({type:'poll',source:b})).media.teacher,'https://media.xjtu.edu.cn/b');
+assert.equal(Object.keys(await send({type:'poll',source:a},{url:'https://evil.test',tab:{id:99}})).length,0);
+await send({type:'close',source:a});assert.deepEqual(removed,[1]);assert.equal((await send({type:'poll',source:b})).media.teacher,'https://media.xjtu.edu.cn/b');
+console.log('PASS: source isolation, owner close, untrusted sender, batch capability');
+})().catch(e=>{console.error(e);process.exit(1)});

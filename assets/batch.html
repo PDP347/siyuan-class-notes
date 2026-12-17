@@ -1,0 +1,78 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>思源课堂 · 批量处理</title>
+<style>body{background:#171b22;color:#e6edf7;font:16px/1.7 system-ui;max-width:1100px;margin:40px auto;padding:20px}section{background:#222934;border:1px solid #39465a;padding:24px;border-radius:16px;margin:20px 0}textarea{box-sizing:border-box;width:100%;min-height:150px;background:#171b22;color:inherit;border:1px solid #526681;padding:14px;border-radius:10px}button,a{color:#bfd7ff}button{background:#304361;border:1px solid #567097;border-radius:8px;padding:10px 16px;margin:6px;cursor:pointer}small{color:#a7b6c9}.job{border-top:1px solid #3d495b;padding:16px 0}#status{color:#edc783}input{margin-right:12px}</style>
+<h1>思源课堂 · 批量处理</h1><p>一次选好回放，最多同时同步 3 节，后台逐节提取和转录。每节仍生成独立学习页。</p>
+<section><h2>从学校列表选择回放</h2><button id="sync">收取已打开的旧版回放列表</button><p>在同一浏览器打开课程的录播列表，再点上面的按钮。只读取已加载的回放；翻页或展开更多后可再次收取，自动去重。</p><details><summary>备用：手动添加链接</summary><textarea id="sources" aria-label="旧版回放链接，每行一个" placeholder="https://lms.xjtu.edu.cn/course/课程号/learning-activity#/活动号"></textarea><button id="add">添加到队列</button><small>每行一条；只添加课程录播，不添加作业或通知。重复链接自动忽略。</small></details></section>
+<section><button id="start">开始所选回放</button><button id="stop">暂停后续连接</button><button id="diagnose" hidden>导出列表诊断</button><p id="status" role="status">请先登录旧版思源学堂，并安装或重新加载 1.2.3 版连接扩展。</p><p><small>运行时保留此页面。未检测到电脑路会标记“待确认”，不会当作确定没有。学校要求登录或手动播放时仍需操作。</small></p><label for="sort-order">按上课时间排列：</label><select id="sort-order" style="background:#222934;color:#e6edf7;padding:10px;border:1px solid #567097;border-radius:8px"><option value="desc">倒序 · 最新在前</option><option value="asc">正序 · 最早在前</option></select><div id="jobs"></div></section>
+<script>
+let latestDiagnostic=null;
+let running=false,selected=new Set(),rows=[],token;
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function ext(action,source){return new Promise((resolve,reject)=>{const id=crypto.randomUUID();const receive=e=>{if(e.source===window&&e.origin===location.origin&&e.data?.type==='siyuan-result'&&e.data.id===id){clearTimeout(timer);window.removeEventListener('message',receive);e.data.error?reject(Error(e.data.error)):resolve(e.data)}};const timer=setTimeout(()=>{window.removeEventListener('message',receive);reject(Error('扩展未连接，请重新加载扩展并刷新此页'))},5000);window.addEventListener('message',receive);window.postMessage({type:'siyuan-connect',id,action,source},location.origin)})}
+async function post(path,data){token||=(await(await fetch('/api/session')).json()).token;const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify(data)});const result=await r.json();if(!r.ok)throw Error(result.error||'请求失败');return result}
+
+function lessonTime(row){
+ const match=(row.title||'').match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+ if(!match)return null;
+ const [,y,m,d,h,min,sec='0']=match;
+ return Date.UTC(+y,+m-1,+d,+h,+min,+sec);
+}
+function sortJobs(jobs,order){return [...jobs].sort((a,b)=>{
+ const ta=lessonTime(a),tb=lessonTime(b);
+ if(ta===null&&tb!==null)return 1;if(tb===null&&ta!==null)return -1;
+ if(ta!==tb)return (order==='asc'?1:-1)*(ta-tb);
+ return String(a.id).localeCompare(String(b.id),undefined,{numeric:true});
+})}
+$('sort-order').onchange=()=>refresh().catch(e=>$('status').textContent=e.message);
+
+async function refresh(){const data=await(await fetch('/api/batch',{cache:'no-store'})).json();rows=sortJobs(data.jobs,$('sort-order').value);$('jobs').replaceChildren();for(const row of rows){const d=document.createElement('div');d.className='job';const c=document.createElement('input');c.type='checkbox';c.checked=selected.has(row.id);c.disabled=row.state!=='queued';c.onchange=()=>c.checked?selected.add(row.id):selected.delete(row.id);const label=document.createElement('label');label.append(c,document.createTextNode((row.title||'回放 '+row.id)+' · '+row.message));const a=document.createElement('a');a.href=row.source;a.target='_blank';a.rel='noopener';a.textContent='学校回放';d.append(label,document.createElement('br'),a);if(row.state==='failed'||row.state==='review'||(row.state==='connecting'&&!running)){const b=document.createElement('button');b.textContent='重新检测 / 续跑';b.onclick=async()=>{try{await post('/api/batch',{action:'retry',lesson:row.id});selected.add(row.id);await refresh()}catch(e){$('status').textContent=e.message}};d.append(b)}const small=document.createElement('small');small.textContent='　电脑路：'+(row.computer==='present'?'已检测':'待确认');d.append(small);$('jobs').append(d)}return data}
+$('sync').onclick=async()=>{try{const ping=await ext('ping');if(!ping.catalog)throw Error('请重新加载 1.2.3 版扩展，并刷新学校列表和本页');const result=await ext('catalog');const d=result.diagnostic||{};latestDiagnostic=d;$('diagnose').hidden=false;const details='学校页 '+(d.pages||0)+' 个，已读取框架 '+(d.frames||0)+' 个，回放行 '+(d.rows||0)+' 条，缺少入口 '+(d.missingEntry||0)+' 条，入口歧义 '+(d.ambiguous||0)+' 条，读取失败 '+(d.failedPages||0)+' 页，活动编号匹配 '+(d.angularMatched||0)+' 条，活动数据不可读 '+(d.angularUnavailable||0)+' 条';if(!result.replays?.length)throw Error('未收取回放：'+details+'。请点击“导出列表诊断”，将文件发给助手。');await post('/api/batch',{action:'add',sources:result.replays.map(r=>r.source),titles:Object.fromEntries(result.replays.map(r=>[r.source,r.title]))});await refresh();$('status').textContent='已收取 '+result.replays.length+' 条已加载回放，请勾选后开始。'+details+'。其他分页尚未收取。'}catch(e){$('status').textContent=e.message}};
+$('diagnose').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(latestDiagnostic,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='siyuan-list-diagnostic.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('add').onclick=async()=>{try{const urls=$('sources').value.split(/\s+/).filter(Boolean);const data=await post('/api/batch',{action:'add',sources:urls});await refresh();$('status').textContent='已添加，请勾选后开始'}catch(e){$('status').textContent=e.message}};
+$('stop').onclick=()=>{running=false;$('status').textContent='已暂停后续连接；当前连接及已开始的素材处理会完成'};
+
+async function connectOne(row){
+ let claimed=false,success=false;
+ try{
+  await post('/api/batch',{action:'claim',lesson:row.id});claimed=true;
+  await ext('open',row.source);
+  const until=Date.now()+180000;let firstTeacher=0,media={};
+  while(Date.now()<until){
+   await sleep(2000);const result=await ext('poll',row.source);Object.assign(media,result.media||{});
+   if(media.teacher&&!firstTeacher)firstTeacher=Date.now();
+   if(media.teacher&&(media.computer||Date.now()-firstTeacher>=45000))break;
+  }
+  if(!media.teacher)throw Error('未取得老师路');
+  await post('/api/media',{lesson:row.id,media});
+  await post('/api/batch',{action:'ready',lesson:row.id});success=true;selected.delete(row.id);
+ }catch(e){if(claimed)await post('/api/batch',{action:'failed',lesson:row.id}).catch(()=>{});$('status').textContent='回放 '+row.id+'：'+e.message}
+ finally{if(success)await ext('close',row.source).catch(()=>{})}
+}
+$('start').onclick=async()=>{
+ if(running)return;
+ const batch=new Set(selected),inflight=new Map();
+ if(!batch.size){$('status').textContent='请先勾选需要同步的回放';return}
+ running=true;$('start').disabled=true;
+ try{
+  const capabilities=await refresh();if(capabilities.parallel_sync!==3)throw Error('当前服务仍为串行版。请等待正在处理的课堂完成，再重启课堂批处理服务。');const ping=await ext('ping');if(!ping.batch)throw Error('请先重新加载连接扩展');
+  while(running){
+   await refresh();
+   for(const row of rows){
+    if(inflight.size>=3)break;
+    if(row.state==='queued'&&batch.has(row.id)&&!inflight.has(row.id)){
+     const task=connectOne(row).finally(()=>inflight.delete(row.id));inflight.set(row.id,task);
+    }
+   }
+   const pending=rows.filter(x=>batch.has(x.id)&&['queued','connecting','ready','processing'].includes(x.state));
+   if(!pending.length&&!inflight.size)break;
+   const ready=rows.filter(x=>batch.has(x.id)&&x.state==='ready').length;
+   $('status').textContent='正在同步 '+inflight.size+' 节（最多同时 3 节） · 已同步待处理 '+ready+' 节；后台独立排队处理。请保留本页以便失效时自动重连。';
+   await sleep(2000);
+  }
+  await Promise.allSettled([...inflight.values()]);await refresh();
+  if(running)$('status').textContent='本批同步和素材处理已结束。失败项可重试，素材就绪项目由当前 AI 继续整理纪要。';
+ }catch(e){$('status').textContent=e.message}
+ finally{running=false;$('start').disabled=false}
+};
+
+refresh().catch(e=>$('status').textContent=e.message);setInterval(()=>refresh().catch(()=>{}),5000);
+</script></html>

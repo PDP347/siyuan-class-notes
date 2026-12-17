@@ -10,7 +10,9 @@ def save(name,data):
 def ffinput(route):
     return ['ffmpeg','-hide_banner','-loglevel','error','-referer','https://rms-v5.xjtu.edu.cn/','-user_agent','Mozilla/5.0','-i',os.environ['SIYUAN_'+route]]
 if a.mode=='audio':
+    save('audio-status.json',{'complete':False})
     subprocess.run(ffinput('TEACHER')+['-vn','-ac','1','-ar','16000','-c:a','libopus','-b:a','24k','-y',str(out/'audio.ogg')],check=True)
+    save('audio-status.json',{'complete':True})
     print('Audio ready',flush=True)
 elif a.mode=='frames':
     import cv2,numpy as np

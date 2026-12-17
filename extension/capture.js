@@ -12,3 +12,23 @@ setInterval(async()=>{if(busy)return;busy=true;try{
  if(candidates.length)await chrome.runtime.sendMessage({type:'capture',media,candidates});
 
 }catch{}finally{busy=false;}},1800);
+
+// Read only replay rows with duration evidence; never infer recordings from notices.
+chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+ if(message.type!=='scan-replays'||location.hostname!=='lms.xjtu.edu.cn')return;
+ const found=new Map();
+ for(const a of document.querySelectorAll('a[href]')){
+  let u;try{u=new URL(a.getAttribute('href'),location.href)}catch{continue}
+  if(u.origin!=='https://lms.xjtu.edu.cn'||!/^\/course\/\d+\/learning-activity$/.test(u.pathname)||!/^#\/\d+$/.test(u.hash))continue;
+  let node=a,row=null;
+  for(let depth=0;node&&depth<7;depth++,node=node.parentElement){
+   const text=node.innerText||'';
+   if(text.length>1800)break;
+   if(/影片[长長]度\s*[:：]?\s*\d{1,2}:\d{2}:\d{2}/.test(text)&&/课程时间|課程時間|开始时间/.test(text)){row=node;break}
+  }
+  if(!row||/提交截止|待提交|作业|测验|通知/.test(row.innerText))continue;
+  const source=u.origin+u.pathname+u.hash;
+  found.set(source,{source,title:(a.innerText||row.innerText.split('\n')[0]).trim().slice(0,200)});
+ }
+ reply({replays:[...found.values()]});
+});
