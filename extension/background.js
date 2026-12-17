@@ -2,6 +2,12 @@ const LOCAL='http://127.0.0.1:18768/';
 const school=u=>/^https:\/\/(lms|lms-new|rms-v5)\.xjtu\.edu\.cn\//.test(u||'');
 const activity=u=>{try{const x=new URL(u);return x.protocol==='https:'&&!x.search&&((x.hostname==='lms.xjtu.edu.cn'&&/^\/course\/\d+\/learning-activity$/.test(x.pathname)&&/^#\/\d+$/.test(x.hash))||(x.hostname==='lms-new.xjtu.edu.cn'&&/^\/[a-zA-Z-]+\/course\/\d+\/activity\/lesson\/\d+$/.test(x.pathname)));}catch{return false;}};
 const validMedia=u=>{try{const x=new URL(u);return x.protocol==='https:'&&x.hostname.endsWith('.xjtu.edu.cn')&&!x.username&&!x.password&&!x.port;}catch{return false;}};
+chrome.action?.onClicked.addListener(async()=>{
+ const url=LOCAL+'batch.html';
+ const [tab]=await chrome.tabs.query({url});
+ if(tab){await chrome.tabs.update(tab.id,{active:true});await chrome.windows.update(tab.windowId,{focused:true})}
+ else await chrome.tabs.create({url});
+});
 let serial=Promise.resolve();
 chrome.runtime.onMessage.addListener((m,s,reply)=>{serial=serial.catch(()=>{}).then(async()=>{try{reply(await handle(m,s));}catch(e){reply({error:e.message});}});return true;});
 async function handle(m,s){
@@ -21,7 +27,7 @@ async function handle(m,s){
   }catch{diagnostic.failedPages++;}}
   return {ok:true,replays:[...found.values()],diagnostic};
  }
- if(m.type==='ping')return {ok:true,version:'1.2.3',batch:true,catalog:true};
+ if(m.type==='ping')return {ok:true,version:'1.3.0',batch:true,catalog:true};
  if(m.type==='close'){
   for(const [id,j] of Object.entries(state.jobs))if(j.owner===s.tab.id&&j.source===m.source){delete state.jobs[id];try{await chrome.tabs.remove(Number(id));}catch{}}
   await save();return {ok:true};

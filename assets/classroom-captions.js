@@ -28,14 +28,37 @@ if(videos.length){
  style.textContent+=`@media screen{#ai-caption-position{font-size:12px;color:var(--text,#e5ebf5)}#ai-caption-position summary{cursor:pointer;min-height:36px;padding:8px 10px;border:1px solid var(--line,#343d4b);border-radius:8px;list-style:none}#ai-caption-position[open]{flex-basis:100%}.caption-position-panel{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:12px;border:1px solid var(--line,#343d4b);border-radius:8px;margin-top:6px;background:var(--panel,#20252d)}.caption-position-panel label{display:flex;align-items:center;gap:8px}.caption-position-panel input{width:130px;accent-color:var(--blue,#9cbfff)}.caption-position-panel output{min-width:35px;font-variant-numeric:tabular-nums}.caption-position-panel small{max-width:260px}.caption-position-panel button{padding:6px 10px}}@media print{#ai-caption-position{display:none!important}}`;
 }
 let previous=null,rows=[];
-function computerAllowed(){return typeof DATA!=='undefined'&&DATA.offset_verified!==false&&Number.isFinite(DATA.offset)}
+const timing=document.createElement('details'),label=document.createElement('summary');
+label.textContent='字幕同步';
+const box=document.createElement('div'),value=document.createElement('output');
+box.className='caption-position-panel';
+timing.append(label,box);head.append(timing);
+const key='siyuan-timing-v1:'+JSON.stringify([DATA.title,DATA.date,DATA.media_prefix]);
+let shifts={};
+try{shifts=JSON.parse(localStorage.getItem(key))||{}}catch{}
+function current(){return audio?'audio':videos.find(v=>getComputedStyle(v).display!=='none')?.id||'teacher'}
+function shift(id){return clamp(shifts[id],0,-600,600)/10}
+for(const [name,delta] of [['提前 0.2 秒',-2],['延后 0.2 秒',2],['重置同步',0]]){
+ const b=document.createElement('button');b.type='button';b.textContent=name;
+ b.onclick=()=>{
+  const id=current();
+  shifts[id]=delta?clamp(Math.round(shift(id)*10)+delta,0,-600,600):0;
+  try{localStorage.setItem(key,JSON.stringify(shifts))}catch{}
+  previous=null;draw();
+ };
+ box.append(b);
+}
+box.append(value);
+style.textContent+='@media print{.video-head details{display:none}} .video-head details[open] .caption-position-panel{flex-wrap:wrap}';
+
+function computerAllowed(){return typeof DATA!=='undefined'&&DATA.offset_verified===true&&Number.isFinite(DATA.offset)}
 function source(){return typeof transcript!=='undefined'&&Array.isArray(transcript)?transcript:[]}
 function rebuild(input){
  rows=input.filter(r=>Number.isFinite(r.start)&&Number.isFinite(r.end)&&r.start>=0&&r.end>r.start&&typeof r.text==='string'&&r.text.trim()).slice().sort((a,b)=>a.start-b.start);
  for(const [video,track] of tracks){
   track.mode='hidden';for(const cue of [...(track.cues||[])])track.removeCue(cue);
   if(video.id==='computer'&&!computerAllowed())continue;
-  const offset=video.id==='computer'?DATA.offset:0;
+  const offset=(video.id==='computer'?DATA.offset:0)-shift(video.id);
   if(typeof VTTCue==='undefined')continue;
   for(const row of rows){const end=row.end-offset;if(end<=0)continue;const cue=new VTTCue(Math.max(0,row.start-offset),end,row.text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'));place(cue);track.addCue(cue)}
  }
@@ -44,13 +67,18 @@ function draw(){
  const input=source();if(input!==previous){previous=input;rebuild(input)}
  for(const [video,track] of tracks)track.mode=enabled&&(video.id!=='computer'||computerAllowed())?'showing':'disabled';
  const computer=videos.find(v=>v.id==='computer'&&getComputedStyle(v).display!=='none');
+ const id=current();
+ const locked=id==='computer'&&!computerAllowed();
+ value.textContent=locked?'电脑路待校准，请切换老师路':({audio:'音频',teacher:'老师路',computer:'电脑路'}[id])+' '+shift(id).toFixed(1)+' 秒';
+ for(const item of box.children)if(item!==value)item.disabled=locked;
  const unsupported=videos.length&&!tracks.size;
  button.textContent=!enabled?'AI 字幕：关':unsupported?'AI 字幕：浏览器不支持':!rows.length?'AI 字幕：等待转录':computer&&!computerAllowed()?'AI 字幕：电脑路待校准':'AI 字幕：开';
  button.setAttribute('aria-pressed',String(enabled));button.classList.toggle('active',enabled);
- if(audio){audioCaption.hidden=!enabled;const t=audio.currentTime;const row=rows.findLast(r=>r.start<=t&&t<r.end);audioCaption.textContent=row?row.text:rows.length?'（当前无字幕）':'等待带时间逐字稿';}
+ if(audio){audioCaption.hidden=!enabled;const t=audio.currentTime-shift('audio');const row=rows.findLast(r=>r.start<=t&&t<r.end);audioCaption.textContent=row?row.text:rows.length?'（当前无字幕）':'等待带时间逐字稿';}
 }
 button.onclick=()=>{enabled=!enabled;try{localStorage.setItem('siyuan-ai-captions-v1',enabled?'on':'off')}catch{}draw()};
 if(audio)for(const event of ['timeupdate','seeked','loadedmetadata'])audio.addEventListener(event,draw);
 document.addEventListener('click',e=>{if(e.target.closest?.('[data-route]'))draw()});
+for(const v of videos)v.addEventListener('loadedmetadata',()=>{previous=null;draw()});
 draw();const timer=setInterval(draw,1000);window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
 })();

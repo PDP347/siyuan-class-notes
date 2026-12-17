@@ -39,6 +39,14 @@ class AnimationTests(unittest.TestCase):
         self.assertEqual(len(states),1)
         self.assertTrue(np.array_equal(states[0][0],frames[-1]))
 
+    def test_lower_clock_does_not_duplicate_but_title_change_survives(self):
+        first=np.full((360,640,3),255,dtype=np.uint8)
+        second=first.copy()
+        second[21:28,221:231]=0
+        final=second.copy()
+        final[21:28,250:275]=0
+        self.assertEqual(len(self.states([first]*3+[second]*3+[final]*3)),2)
+
     def test_transient_frame_not_selected(self):
         blank=np.full((360,640,3),255,dtype=np.uint8);flash=np.zeros_like(blank)
         states=self.states([blank]*3+[flash]+[blank]*3)

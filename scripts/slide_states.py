@@ -9,6 +9,10 @@ def changed(before, after):
     mask = (cv2.absdiff(before, after) >= 20).astype(np.uint8)
     # Ignore the recorder clock corner, never the formula/page-number footer.
     mask[:14, :240] = 0
+    # Some recorders overlay HH:MM:SS below the date line.
+    mask[18:30, 176:236] = 0
+    if not cv2.countNonZero(mask):
+        return False
     _, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     return bool(len(stats) > 1 and np.any(stats[1:, cv2.CC_STAT_AREA] >= 12))
 

@@ -1,5 +1,5 @@
 """Persistent, sequential material queue. Authentication URLs stay in MEDIA only."""
-import json, re, subprocess, sys, threading
+import time, json, re, subprocess, sys, threading
 from pathlib import Path
 
 SOURCE = re.compile(r'https://lms\.xjtu\.edu\.cn/course/(\d+)/learning-activity#/([0-9]+)\Z')
@@ -26,7 +26,18 @@ class BatchQueue:
 
     def snapshot(self):
         with self.lock:
-            return {'jobs': json.loads(json.dumps(self.rows)), 'model_configured': bool(self.model), 'parallel_sync': 3}
+            jobs = json.loads(json.dumps(self.rows))
+            for job in jobs:
+                if job['state'] == 'processing' and job['message'] == '语音转文字':
+                    try:
+                        status = json.loads((self.root/job['id']/'transcript-status.json').read_text(encoding='utf8'))
+                        if status.get('device') in ('cpu','cuda'):
+                            job['message'] += ' · ' + ('GPU' if status['device']=='cuda' else 'CPU')
+                        if status.get('duration'):
+                            job['message'] += ' · 已识别至 %d%%' % min(100,100*status.get('processed_seconds',0)/status['duration'])
+                    except (OSError, ValueError):
+                        pass
+            return {'jobs': jobs, 'model_configured': bool(self.model), 'parallel_sync': 3}
 
     def add(self, sources, titles=None):
         if not isinstance(sources, list) or not 0 < len(sources) <= 100:
@@ -127,7 +138,18 @@ class BatchQueue:
                 with self.lock:
                     row['message'] = {'audio':'提取音频', 'frames':'提取课件候选图', 'transcribe':'语音转文字'}[mode]
                     self.save()
+                started = time.monotonic()
                 self.runner(mode, folder)
+                with self.lock:
+                    row.setdefault('elapsed', {})[mode] = round(time.monotonic()-started, 1)
+                    if mode == 'transcribe':
+                        try:
+                            device = json.loads((folder/'transcript-status.json').read_text(encoding='utf8')).get('device')
+                            if device in ('cpu','cuda'):
+                                row['device'] = device
+                        except (OSError, ValueError):
+                            pass
+                    self.save()
             with self.lock:
                 row.update(state='review', message='素材就绪，等待当前 AI 核查课件与生成纪要' if self.model else '素材已提取；未配置转录模型，等待 AI 继续')
                 row['computer'] = 'present' if self.media.get(row['id'], {}).get('computer') else 'unknown'

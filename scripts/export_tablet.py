@@ -24,7 +24,7 @@ page=re.sub(r'<a class="badge" href="slides.pptx"[^>]*>.*?</a>','',page)
 audio=root/'audio-tablet.mp3'
 audio_source=root/'audio-clear.ogg'
 if not audio_source.exists(): audio_source=root/'audio.ogg'
-if not audio.exists():subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-i',str(audio_source),'-ac','1','-ar','24000','-codec:a','libmp3lame','-b:a','32k','-y',str(audio)],check=True)
+if not audio.exists() or audio.stat().st_mtime < audio_source.stat().st_mtime:subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-i',str(audio_source),'-af','asetpts=N/SR/TB','-ac','1','-ar','24000','-codec:a','libmp3lame','-b:a','32k','-y',str(audio)],check=True)
 encoded=base64.b64encode(audio.read_bytes()).decode()
 player='<div class="screen"><div class="offline-player"><strong>课堂原声 · 离线回听</strong><p>已包含整节压缩音频。点击笔记或时间轴定位。<br>原视频请通过下方思源学堂入口登录观看。</p><audio id="offline-audio" controls preload="metadata" src="data:audio/mpeg;base64,'+encoded+'"></audio></div></div>'
 page=re.sub(r'<div class="screen">[\s\S]*?</div><div class="video-foot">',lambda m:player+'<div class="video-foot">',page,count=1)
