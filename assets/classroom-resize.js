@@ -1,4 +1,5 @@
 (()=>{
+if(document.getElementById('classroom-desktop'))return;
 if(document.getElementById('resize-columns'))return;
 const main=document.querySelector('main'),left=document.querySelector('.left'),right=document.querySelector('.right'),head=document.querySelector('header');
 if(!main||!left||!right||right.children.length!==2)return;

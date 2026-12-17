@@ -13,10 +13,11 @@ function replay(c,n,name,date='2026-11-09',room='北楼-108'){
  page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(4500);
  const jobs=[replay(81,121,'动力学','2026-12-12'),replay(81,122,'动力学','2026-12-14')];
  const item=replay(89,200,'材料力学','2026-10-10');
- const calls=[];
+ const calls=[],published=[];
  await page.route('**/*',r=>{
   const p=new URL(r.request().url()).pathname;
   if(p==='/batch.html')return r.fulfill({contentType:'text/html',body:html});
+  if(p==='/0/library.json')return r.fulfill({json:published});
   if(p==='/api/session')return r.fulfill({json:{token:'test'}});
   if(p!=='/api/batch')return r.abort();
   if(r.request().method()==='POST'){
@@ -65,6 +66,13 @@ function replay(c,n,name,date='2026-11-09',room='北楼-108'){
  await scan({replays:Array.from({length:119},(_,i)=>replay(9123,i+4000,'近代光学'))});
  assert.equal(await visible(),119);
  await button('all').click();assert.equal(await visible(),125);
+ assert.equal(await page.locator('#open-reader').isVisible(),false);
+ jobs[0].state='review';jobs[1].state='review';
+ published.push({id:jobs[0].id});
+ await page.evaluate(()=>refresh());
+ assert.equal(await page.locator('#open-reader').getAttribute('href'),'/0/library.html#121');
+ assert.equal(await page.locator('.job[data-state="finished"] .read-note').count(),1);
+ assert.equal(await page.locator('.job[data-state="review"] .read-note').count(),0);
  await page.setViewportSize({width:440,height:800});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.ok(calls.every(action=>action==='add'));assert.deepEqual(errors,[]);

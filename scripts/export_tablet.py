@@ -6,6 +6,8 @@ data=json.loads((root/'lesson.json').read_text(encoding='utf8'))
 from lesson_quality import corrected_rows
 rows=corrected_rows(root,data)
 page=(root/'index.html').read_text(encoding='utf8')
+page=re.sub(r'<style id="classroom-desktop">[\s\S]*?</style>', '', page)
+page=re.sub(r'<script id="desktop-controls">[\s\S]*?</script>', '', page)
 # Re-exporting a previously built page should use the current caption UI.
 caption_js=(Path(__file__).resolve().parents[1]/'assets/classroom-captions.js').read_text(encoding='utf-8-sig')
 caption_tag='<script id="classroom-captions">'+caption_js+'</script>'
@@ -72,6 +74,8 @@ def inline_image(match):
 page=re.sub(r'src="(frames/[^"<>]+)"',inline_image,page)
 if data.get('caption_terms'):
     page=page.replace('完整音频已机器转录 · 未逐句校对','已按指定时段校正术语 · 未逐句校对')
+if data.get('audio_quality')=='limited':
+    page=page.replace("='完整音频已机器转录 · ", "='音质受限，部分语句识别不完整 · ")
 target=root/'tablet.html';target.write_text(page,encoding='utf8')
 online=(root/'index.html').read_text(encoding='utf8')
 online=re.sub(r'<a class="badge" href="tablet.html"[^>]*>.*?</a>','',online)

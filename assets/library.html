@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>思源课堂 · 我的笔记</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#101117;--text:#f4f3fa;--muted:#a4a6b7;--panel:#191a23;--surface:#23242f;--blue:#c3b2ff;--line:#32333e;--active:#37314f}
+body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--text);height:100dvh;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+header,.choices,nav,.brand,a,button{display:flex;align-items:center}
+header{flex:none;gap:20px;padding:10px 21px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{gap:10px;font-size:17px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+svg{width:28px;height:28px;color:var(--blue)}
+button,select,a{height:34px;border-radius:8px;color:var(--text);font:inherit;cursor:pointer;border:1px solid var(--line);background:none;text-decoration:none;padding:0 11px;white-space:nowrap}
+button:hover,a:hover,select:hover{background:var(--surface);color:var(--blue)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+select{background:var(--surface);max-width:20vw;font-weight:600;text-overflow:ellipsis}
+.choices{gap:8px;flex:1;min-width:0}
+nav{gap:5px;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth}
+nav::-webkit-scrollbar{display:none}
+nav button{border-color:transparent;color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px}
+nav button[aria-current=true]{color:var(--blue);background:var(--active);border-color:color-mix(in srgb,var(--blue) 32%,transparent);font-weight:600}
+#back,#next{padding:0 9px;font-size:21px}
+button[disabled]{opacity:.35;cursor:default}
+#count{color:var(--muted);font-size:13px;white-space:nowrap;margin-left:auto}
+a{color:var(--blue);font-size:13px}
+iframe{border:none;width:100%;flex:1;min-height:0}
+[hidden]{display:none!important}
+#message{margin:auto;text-align:center;color:var(--muted);padding:25px}
+@media(max-width:900px){header{flex-wrap:wrap;gap:7px;padding:9px 12px}.brand{margin-right:auto}.choices{order:2;flex-basis:100%}select{max-width:45vw}#count{display:none}}
+</style>
+<header>
+ <div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="currentColor"/><path d="M7 9q5-.7 9 2 4-2.7 9-2v13q-5-.6-9 2-4-2.6-9-2ZM16 11v13" stroke="#252037" stroke-width="2" stroke-linejoin="round"/></svg>思源课堂</div>
+ <select id="course" aria-label="选择课程" hidden></select>
+ <div class="choices" hidden>
+  <button id="back" aria-label="上一节">‹</button>
+  <nav id="lessons" aria-label="选择课次"></nav>
+  <button id="next" aria-label="下一节">›</button>
+  <span id="count"></span>
+ </div>
+ <a href="/batch.html" target="_blank" rel="noopener">＋ 收取回放</a>
+</header>
+<div id="message" role="status">正在读取已整理的课堂…</div>
+<iframe id="reader" title="课堂学习页" allowfullscreen hidden></iframe>
+<script>
+/* READER_BRIDGE */
+const el=id=>document.getElementById(id),frame=el('reader'),select=el('course'),list=el('lessons');
+let items=[],current,revision='',busy=false;
+function courseItems(){return items.filter(r=>r.course_id===current.course_id)}
+function show(id){
+ const row=items.find(r=>r.id===id);
+ if(!row)return;
+ const changed=current?.id!==row.id;
+ current=row;
+ history.replaceState(null,'','#'+row.id);
+ select.value=row.course_id;
+ const rows=courseItems(),index=rows.indexOf(row);
+ el('back').disabled=index===0;el('next').disabled=index===rows.length-1;
+ el('count').textContent=(index+1)+' / '+rows.length+' 节';
+ list.replaceChildren(...rows.map(r=>{
+  const b=document.createElement('button');
+  const time=r.date.replace(/^\d{4}-/,'').slice(0,11).replace('-','/');
+  b.textContent=time||r.title;b.title=r.date+' · '+r.title;
+  b.setAttribute('aria-label',b.title);b.setAttribute('aria-current',String(r===row));
+  b.onclick=()=>show(r.id);return b;
+ }));
+ list.children[index].scrollIntoView({block:'nearest',inline:'nearest'});
+ el('message').hidden=true;frame.hidden=false;
+ if(changed){
+  const inside=frame.contentDocument;
+  inside?.querySelectorAll('video,audio').forEach(v=>v.pause());
+  frame.contentWindow.location.replace('/'+row.id+'/index.html');
+  document.title=row.title+' · '+row.date;
+ }
+}
+function pickDefault(){
+ const wanted=location.hash.slice(1);
+ return items.find(r=>r.id===wanted)||items.at(-1);
+}
+async function reload(){
+ if(busy||(document.hidden&&current))return;
+ busy=true;
+ try{
+  const response=await fetch('library.json',{cache:'no-store'});
+  if(!response.ok)throw Error();
+  const rows=(await response.json()).filter(r=>/^[1-9]\d*$/.test(r.id));
+  const key=JSON.stringify(rows);
+  if(revision===key)return;
+  const courses=new Map(rows.map(r=>[r.course_id,r.course])),names=[...courses.values()];
+  select.replaceChildren(...Array.from(courses,([id,name])=>new Option(names.indexOf(name)===names.lastIndexOf(name)?name:name+' · '+id,id)));
+  items=rows;
+  select.hidden=document.querySelector('.choices').hidden=!rows.length;
+  if(rows.length)show(pickDefault().id);
+  else{
+   frame.hidden=true;frame.src='about:blank';current=null;
+   el('message').hidden=false;el('message').textContent='还没有已整理的笔记。请先收取回放并生成纪要。';
+  }
+  revision=key;
+ }catch{if(!current)el('message').textContent='目录暂时不可用，请确认本机课堂服务已启动。'}
+ finally{busy=false}
+}
+function syncPalette(){
+ const theme=frame.contentDocument?.documentElement;
+ if(!theme)return;
+ for(const name of ['scheme','bg','text','muted','blue','line','active','panel','surface']){
+  const value=theme.style.getPropertyValue('--'+name);
+  if(value)document.documentElement.style.setProperty('--'+name,value);
+ }
+ document.documentElement.style.colorScheme='var(--scheme)';
+}
+frame.onload=syncPalette;
+window.addEventListener('storage',()=>setTimeout(syncPalette,20));
+select.onchange=()=>show(items.filter(r=>r.course_id===select.value).at(-1).id);
+el('back').onclick=()=>{const rows=courseItems();show(rows[rows.indexOf(current)-1]?.id)};
+el('next').onclick=()=>{const rows=courseItems();show(rows[rows.indexOf(current)+1]?.id)};
+list.onwheel=e=>{if(list.scrollWidth>list.clientWidth&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){list.scrollLeft+=e.deltaY;e.preventDefault()}};
+window.addEventListener('resize',()=>list.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'}));
+window.addEventListener('hashchange',()=>{if(items.length)show(pickDefault().id)});
+document.addEventListener('visibilitychange',reload);
+reload();setInterval(reload,8000);
+</script></html>

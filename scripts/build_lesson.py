@@ -1,12 +1,15 @@
 """Build the reviewed AI lesson from extracted frames, preserving the reusable layout."""
 import json,re,html,argparse
 from pathlib import Path
+from reader_library import register
 from export_highlights import build_highlights
 from lesson_quality import formula_notes, math_assets, corrected_rows
 p=argparse.ArgumentParser();p.add_argument('--out',required=True);args=p.parse_args()
 ROOT=Path(args.out).resolve()
 TEMPLATE=Path(__file__).resolve().parents[1]/'assets'/'classroom.html'
 data=json.loads((ROOT/'lesson.json').read_text(encoding='utf8'))
+if ROOT.name.isdigit():
+    data.setdefault('media_prefix','/media/'+ROOT.name)
 s=TEMPLATE.read_text(encoding='utf8');style=re.search(r'<style>([\s\S]*?)</style>',s).group(1)
 page='''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>__PAGE_TITLE__</title><style>'''+style+'''
 .right{grid-template-rows:minmax(0,1fr) minmax(0,1fr)}.right>.panel:first-child{display:flex;flex-direction:column}.screen{flex:1;min-height:0;aspect-ratio:auto}.formula{font-size:28px}.formula-label{display:block;margin-top:5px}.formula-focus{padding:22px}.equation{font:clamp(28px,2.2vw,34px)/1.8 "Cambria Math",Georgia,serif;color:#f2f6ff;padding:18px 0;overflow-x:auto}.equation>div{white-space:nowrap}.equation-indent{padding-left:2em}.symbol-list{display:grid;grid-template-columns:150px 1fr;gap:9px 16px}.symbol-list dt{color:#adcaff;font:19px/1.6 "Cambria Math",Georgia,serif}.symbol-list dd{margin:0}.formula-focus summary{cursor:pointer;color:#a7c7ff}.slide-img{width:100%;border-radius:8px;display:block}.note-section{scroll-margin-top:16px}.find{background:#191c22;color:#eee;border:1px solid #414955;border-radius:6px;padding:9px;width:100%;margin:12px 0}.transcript{display:none}.error{color:#ecc391}.paper p{line-height:1.9}video{object-fit:contain}.tabs{flex-shrink:0}.video-foot a{white-space:nowrap} .transcript .playing{background:#303c52}
@@ -29,11 +32,11 @@ function renderEvents(){const current=events.filter(e=>e.t<=position).at(-1);$('
 function seek(t){position=t;const v=$(route),offset=route==='computer'?DATA.offset:0,target=t-offset;if(target<0){$('status').textContent='该时刻电脑路尚未开始，已切换老师路';switchRoute('teacher',false);return}if(v.readyState===0){v.addEventListener('loadedmetadata',()=>seek(t),{once:true});$('status').textContent='正在读取媒体…';return}if(target>v.duration){$('status').textContent='该时刻超出当前路覆盖范围';return}v.currentTime=target;$('status').textContent='已定位 '+fmt(t);renderEvents()}
 function switchRoute(next,resume=true){const old=$(route),playing=!old.paused;old.pause();old.style.display='none';route=next;const v=$(route);v.style.display='block';document.querySelectorAll('[data-route]').forEach(b=>b.classList.toggle('active',b.dataset.route===route));$('route-label').textContent=route==='computer'?'课件画面':'老师画面';seek(position);if(resume&&playing)v.play().catch(()=>$('status').textContent='点击播放继续')}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>switchRoute(b.dataset.route));document.addEventListener('click',e=>{const b=e.target.closest('[data-time]');if(b)seek(+b.dataset.time)});document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(n=>n.classList.toggle('active',n===b));renderEvents()});
-for(const s of DATA.slides){const section=document.createElement('section');section.className='note-section';section.id=s.id;const h=document.createElement('h3');h.textContent=s.title;const b=document.createElement('button');b.className='stamp';b.textContent=fmt(s.t)+' · 回到讲解 ↗';b.onclick=()=>seek(s.t);const img=document.createElement('img');img.className='slide-img';img.loading='lazy';img.src=s.image;img.alt=s.title;section.append(h,b,img);$('slide-pages').append(section);const link=document.createElement('button');link.className='event';link.textContent=fmt(s.t)+'　'+s.title+' ↗';link.onclick=()=>{tab('slides');section.scrollIntoView({block:'start'});seek(s.t)};$('slide-index').append(link)}
+for(const s of DATA.slides){const section=document.createElement('section');section.className='note-section';section.id=s.id;const h=document.createElement('h3');h.textContent=s.title;const b=document.createElement('button');b.className='stamp';b.textContent=fmt(s.t)+' · 回到讲解 ↗';b.onclick=()=>seek(s.t);const img=document.createElement('img');img.className='slide-img';img.loading='lazy';img.src=s.image;img.alt=s.title;section.append(h,b,img);$('slide-pages').append(section);const link=document.createElement('button');link.className='event';link.textContent=fmt(s.t)+'　'+s.title+' ↗';link.onclick=()=>{tab('slides');section.scrollIntoView({block:'start'});seek(s.t)};$('slide-index')?.append(link)}
 function drawTranscript(){const query=$('search').value.trim();$('utterances').replaceChildren(...transcript.filter(s=>!query||s.text.includes(query)).map(s=>{const d=document.createElement('div');d.className='utterance';const b=document.createElement('button');b.className='stamp';b.textContent=fmt(s.start)+' ↗';b.onclick=()=>seek(s.start);const p=document.createElement('p');p.textContent=s.text;d.append(b,p);if(s.timing_note){const note=document.createElement('small');note.textContent=s.timing_note;note.className='error';d.append(note)}return d}))}
 $('search').oninput=drawTranscript;
-async function refresh(){try{let r=await fetch('transcript-reviewed.json',{cache:'no-store'});if(!r.ok)r=await fetch('transcript.json',{cache:'no-store'});if(!r.ok)throw 0;const rows=await r.json();const sig=JSON.stringify(rows);if(sig!==signature){signature=sig;transcript=rows;drawTranscript()}let complete=false;const st=await fetch('transcript-status.json',{cache:'no-store'});if(st.ok)complete=(await st.json()).complete;$('transcript-status').textContent=(complete?'完整音频已机器转录':'转录进行中')+' · 已覆盖至 '+fmt(rows.at(-1)?.end||0)+' · 机器转录，专业术语及数字请结合原声核对';}catch{$('transcript-status').textContent='本地转录处理中，稍后自动更新'}try{const n=await fetch('spoken-notes.html',{cache:'no-store'});if(n.ok)$('spoken-notes').innerHTML=await n.text()}catch{}}
-['teacher','computer'].forEach(id=>{$(id).ontimeupdate=()=>{if(id!==route)return;position=$(id).currentTime+(id==='computer'?DATA.offset:0);$('clock').textContent=fmt(position);const i=events.findLastIndex(e=>e.t<=position);if(i!==activeEvent){activeEvent=i;renderEvents()}};$(id).onerror=()=>{if(id!==route)return;$('status').textContent='媒体读取失败：可能登录链接过期，请让助手刷新回放连接'}});if(DATA.has_computer===false){$('computer').removeAttribute('src');document.querySelector('[data-route=computer]').disabled=true;document.querySelector('[data-route=computer]').textContent='无电脑路';switchRoute('teacher',false)}renderEvents();refresh();setInterval(refresh,15000);
+async function refresh(){try{let r=await fetch('transcript-reviewed.json',{cache:'no-store'});if(!r.ok)r=await fetch('transcript.json',{cache:'no-store'});if(!r.ok)throw 0;const rows=await r.json();const sig=JSON.stringify(rows);if(sig!==signature){signature=sig;transcript=rows;drawTranscript()}let complete=false;const st=await fetch('transcript-status.json',{cache:'no-store'});if(st.ok)complete=(await st.json()).complete;$('transcript-status').textContent=(complete?'完整音频已机器转录':'转录进行中')+' · 已覆盖至 '+fmt(rows.at(-1)?.end||0)+' · 机器转录，专业术语及数字请结合原声核对';}catch{$('transcript-status').textContent='本地转录处理中，稍后自动更新'}if(!$('spoken-notes')||$('spoken-notes').querySelector('.note-section'))return;try{const n=await fetch('spoken-notes.html',{cache:'no-store'});if(n.ok)$('spoken-notes').innerHTML=await n.text()}catch{}}
+['teacher','computer'].forEach(id=>{$(id).ontimeupdate=()=>{if(id!==route)return;position=$(id).currentTime+(id==='computer'?DATA.offset:0);$('clock').textContent=fmt(position);const i=events.findLastIndex(e=>e.t<=position);if(i!==activeEvent){activeEvent=i;renderEvents()}};$(id).onerror=()=>{if(id!==route)return;$('status').textContent='媒体连接失败，请点击更新视频。'}});if(DATA.has_computer===false){$('computer').removeAttribute('src');document.querySelector('[data-route=computer]').disabled=true;document.querySelector('[data-route=computer]').textContent='无电脑路';switchRoute('teacher',false)}renderEvents();refresh();setInterval(refresh,15000);
 </script></html>'''
 notes=ROOT/'notes.html'
 if not notes.exists(): raise ValueError('Create evidence-grounded notes.html before building')
@@ -50,6 +53,8 @@ page=page.replace('__LESSON_SOURCE__',html.escape(data['source'],quote=True))
 page=page.replace('课件原图 · 11 页','课件原图 · '+str(len(data['slides']))+' 页')
 page=page.replace('电脑路偏移约 02:50','电脑路偏移 '+str(round(data['offset'],1))+' 秒')
 public_data={k:v for k,v in data.items() if k not in ('caption_terms','formulas','vocabulary')}
+if data.get('audio_quality')=='limited':
+    page=page.replace("完整音频已机器转录", "音质受限，部分语句识别不完整")
 page=page.replace('__DATA__',json.dumps(public_data,ensure_ascii=False).replace('<','\\u003c'))
 if data.get('media_prefix'):
     page=page.replace('/media/teacher',html.escape(data['media_prefix'],quote=True)+'/teacher').replace('/media/computer',html.escape(data['media_prefix'],quote=True)+'/computer')
@@ -62,7 +67,9 @@ if data.get('offset_verified') is False and data.get('has_computer'):
     page=page.replace('电脑路偏移 '+str(round(data['offset'],1))+' 秒','电脑路独立播放 · 双路起点尚未校准')
 build_highlights(ROOT,data,rendered_notes)
 page=page.replace('<span class="badge">在线双路 · 本地学习资料</span>', '<a class="badge" href="highlights.html#print" target="_blank" rel="noopener" style="text-decoration:none">导出重点 PDF</a>')
-page=page.replace('</html>', '<script id="video-refresh-script">'+(Path(__file__).resolve().parent.parent/'assets/video-refresh.js').read_text(encoding='utf8')+'</script></html>')
+def asset(name):
+    return (TEMPLATE.parent/name).read_text(encoding='utf-8-sig')
+page=page.replace('</html>', '<script id="video-refresh-script">'+asset('reader-bridge.js')+'\n'+asset('video-refresh.js')+'</script></html>')
 if (ROOT/'tablet.html').exists():
     page=page.replace('</header>', '<a class="badge" href="tablet.html" download>导出平板网页</a></header>',1)
 if (ROOT/'slides.pptx').exists():
@@ -71,5 +78,9 @@ page=page.replace('</style>', '</style><style id="classroom-polish">'+(Path(__fi
 page=page.replace('</html>', '<script id="classroom-resize">'+(Path(__file__).resolve().parent.parent/'assets/classroom-resize.js').read_text(encoding='utf-8-sig')+'</script></html>')
 page=page.replace('</html>', '<script id="classroom-themes">'+(Path(__file__).resolve().parent.parent/'assets/classroom-themes.js').read_text(encoding='utf-8-sig')+'</script></html>')
 page=page.replace('</html>', '<script id="classroom-captions">'+(Path(__file__).resolve().parent.parent/'assets/classroom-captions.js').read_text(encoding='utf-8-sig')+'</script></html>')
+desktop='<style id="classroom-desktop">'+asset('classroom-desktop.css')+'</style>'
+page=page.replace('<header>',desktop+'<header>',1)
+page=page.replace('</html>', '<script id="desktop-controls">'+asset('classroom-desktop.js')+'</script></html>')
 (ROOT/'index.html').write_text(math_assets(page),encoding='utf8')
+register(ROOT,data)
 print(ROOT/'index.html')

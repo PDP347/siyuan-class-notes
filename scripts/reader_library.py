@@ -1,0 +1,91 @@
+"""Register built desktop pages without copying any lesson media into the reader."""
+import json
+import os
+import re
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from urllib.parse import urlsplit
+
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
+
+
+def publish(path, contents):
+    with NamedTemporaryFile(dir=path.parent, delete=False, mode="wb") as temp:
+        temp.write(contents)
+    try:
+        os.replace(temp.name, path)
+    finally:
+        Path(temp.name).unlink(missing_ok=True)
+
+
+def recording_course(folder):
+    """Use the name already collected by the batch page if no label was supplied."""
+    try:
+        jobs = json.loads((folder.parent / "batch-queue.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(jobs, list):
+        return ""
+    for job in jobs:
+        if isinstance(job, dict) and str(job.get("id")) == folder.name:
+            title = str(job.get("title", ""))
+            parts = re.split(r"\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}", title, maxsplit=1)
+            if len(parts) == 2:
+                return re.sub(r"\s+\S*[-－]\S*\d+\S*$", "", parts[0].strip()).strip()
+    return ""
+
+
+def metadata(folder, lesson):
+    source = urlsplit(lesson.get("source", ""))
+    match = re.search(r"/course/([0-9]+)(?:/|$)", source.path)
+    course = str(lesson.get("course") or recording_course(folder) or re.split(r"\s*[·•｜|]\s*", lesson["title"], 1)[0]).strip()
+    key = match[1] if match else str(lesson.get("course_id") or "name:" + course)
+    return {"id": folder.name, "course_id": key, "course": course,
+            "title": str(lesson["title"]), "date": str(lesson["date"]),
+            "pages": len(lesson.get("slides", []))}
+
+
+def entries(root):
+    items = []
+    for marker in root.glob("[0-9]*/reader-entry.json"):
+        folder = marker.parent
+        if (not re.fullmatch("[1-9][0-9]*", folder.name)
+                or folder.resolve() != folder or not (folder / "index.html").is_file()):
+            continue
+        try:
+            data = json.loads(marker.read_text(encoding="utf-8"))
+            if data["id"] != folder.name:
+                continue
+            items.append({k: data[k] for k in ("id", "course_id", "course", "title", "date", "pages")})
+        except (ValueError, OSError, KeyError, TypeError):
+            continue
+    return sorted(items, key=lambda entry: (entry["date"], entry["id"]))
+
+
+def rebuild(root):
+    # The existing local service only serves numeric folders. Zero is reserved
+    # for the common reader, never a real recording or a queue item.
+    root = root.resolve()
+    dest = root / "0"
+    dest.mkdir(parents=True, exist_ok=True)
+    if dest.resolve() != dest:
+        raise ValueError("课堂目录越界")
+    shell = (ASSETS / "library.html").read_text(encoding="utf-8-sig")
+    bridge = (ASSETS / "reader-bridge.js").read_text(encoding="utf-8-sig")
+    publish(dest / "library.html", shell.replace("/* READER_BRIDGE */", bridge).encode())
+    # A concurrent builder can finish between the scan and the atomic replace.
+    # Re-scan so the last writer never loses the other lesson.
+    while True:
+        rows = entries(root)
+        publish(dest / "library.json", json.dumps(rows, ensure_ascii=False).encode())
+        if entries(root) == rows:
+            return rows
+
+
+def register(folder, lesson):
+    folder = folder.resolve()
+    if not re.fullmatch("[1-9][0-9]*", folder.name):
+        return
+    card = metadata(folder, lesson)
+    publish(folder / "reader-entry.json", json.dumps(card, ensure_ascii=False).encode())
+    rebuild(folder.parent)

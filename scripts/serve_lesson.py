@@ -14,6 +14,8 @@ def main():
   if os.environ.get('SIYUAN_'+route.upper()):MEDIA.setdefault(a.lesson,{})[route]=os.environ['SIYUAN_'+route.upper()]
  token=secrets.token_urlsafe(32);origin='http://127.0.0.1:18768'
  from batch_queue import BatchQueue
+ from reader_library import rebuild
+ rebuild(root)
  queue=BatchQueue(root,MEDIA,None if a.model=="none" else a.model,a.deps);queue.start()
  class Handler(Base):
   def reply(self,code,data):
@@ -22,6 +24,8 @@ def main():
    if self.headers.get('Host')!='127.0.0.1:18768':return self.send_error(403)
    if self.path=='/api/session':return self.reply(200,{'token':token})
    if self.path=='/api/batch':return self.reply(200,queue.snapshot())
+   if self.path=='/library.html':
+    self.send_response(302);self.send_header('Location','/0/library.html');self.end_headers();return
    if self.path=='/batch.html':
     b=(Path(__file__).resolve().parents[1]/'assets'/'batch.html').read_bytes();self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b);return
    if self.path.split('?')[0] in ('/','/workbench.html'):

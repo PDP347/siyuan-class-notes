@@ -1,6 +1,7 @@
 (()=>{
 if(document.getElementById('classroom-theme-picker'))return;
 const palettes={
+ studio:['夜紫','dark','#101117','#191a23','#1e1f2a','#f2f1fa','#a9abbd','#c3b2ff','#32333f','#252338','#383252'],
  night:['深海蓝','dark','#171a20','#20252d','#222832','#e5ebf5','#a4afbf','#9cbfff','#343d4b','#273347','#30415d'],
  paper:['纸白','light','#f0f3f8','#ffffff','#f7f9fc','#223149','#56657c','#2459a6','#d6deea','#edf3fd','#dce8fb'],
  sand:['暖米','light','#f2ede3','#fffaf0','#f7f0e3','#44372b','#746452','#87531e','#ded1bc','#f5e8d2','#eed9b9'],
@@ -40,6 +41,6 @@ const picker=document.createElement('div');picker.id='classroom-theme-picker';pi
 const label=document.createElement('span');label.className='theme-label';label.textContent='配色';picker.append(label);
 function apply(id,persist=true){const colors=palettes[id]||palettes.night;id=palettes[id]?id:'night';root.dataset.classroomTheme=id;vars.forEach((v,i)=>root.style.setProperty('--'+v,colors[i+1]));picker.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.theme===id)));if(persist)try{localStorage.setItem(key,id)}catch{}}
 for(const [id,p] of Object.entries(palettes)){const b=document.createElement('button');b.type='button';b.dataset.theme=id;b.title=p[0];b.setAttribute('aria-label',p[0]);b.style.setProperty('--swatch',p[4]);b.style.setProperty('--swatch-ink',p[5]);b.onclick=()=>apply(id);picker.append(b)}
-document.querySelector('header')?.append(picker);let saved='night';try{saved=localStorage.getItem(key)||saved}catch{}apply(saved,false);
+document.querySelector('header')?.append(picker);let saved=document.getElementById('offline-audio')?'night':'studio';try{saved=localStorage.getItem(key)||saved}catch{}apply(saved,false);
 window.addEventListener('storage',e=>{if(e.key===key)apply(e.newValue,false)});
 })();
