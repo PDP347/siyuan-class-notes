@@ -3,9 +3,8 @@ import argparse,base64,html,json,re,subprocess
 from pathlib import Path
 p=argparse.ArgumentParser();p.add_argument('--out',required=True);args=p.parse_args();root=Path(args.out)
 data=json.loads((root/'lesson.json').read_text(encoding='utf8'))
-transcript_path=root/'transcript-reviewed.json'
-if not transcript_path.exists(): transcript_path=root/'transcript.json'
-rows=json.loads(transcript_path.read_text(encoding='utf8'))
+from lesson_quality import corrected_rows
+rows=corrected_rows(root,data)
 page=(root/'index.html').read_text(encoding='utf8')
 page=re.sub(r'<script id="video-refresh-script">[\s\S]*?</script>','',page)
 page=re.sub(r'<a class="badge" href="tablet.html"[^>]*>.*?</a>','',page)
@@ -55,7 +54,9 @@ for slide in data.get('slides',[]):
     offline_data['slides'].append(item)
 js=js.replace('__DATA__',json.dumps(offline_data,ensure_ascii=False).replace('<','\\u003c')).replace('__ROWS__',json.dumps(rows,ensure_ascii=False).replace('<','\\u003c'))
 page=re.sub(r'<script>[\s\S]*?</script>',lambda m:'<script>'+js+'</script>',page,count=1)
-assert 'previewToken' not in page and 'fetch(' not in page and '/media/' not in re.sub(r'const DATA=.*?;', '',page)
+bundle=(Path(__file__).resolve().parents[1]/'assets/katex.min.js').read_text(encoding='utf8')
+checked=page.replace(bundle,'')
+assert 'previewToken' not in checked and 'fetch(' not in checked and '/media/' not in re.sub(r'const DATA=.*?;', '',checked)
 def inline_image(match):
     name=match.group(1)
     if not name.startswith('frames/'):return match.group(0)
@@ -64,6 +65,8 @@ def inline_image(match):
     mime='image/png' if image.suffix.lower()=='.png' else 'image/jpeg'
     return 'src="data:'+mime+';base64,'+base64.b64encode(image.read_bytes()).decode()+'"'
 page=re.sub(r'src="(frames/[^"<>]+)"',inline_image,page)
+if data.get('caption_terms'):
+    page=page.replace('完整音频已机器转录 · 未逐句校对','已按指定时段校正术语 · 未逐句校对')
 target=root/'tablet.html';target.write_text(page,encoding='utf8')
 online=(root/'index.html').read_text(encoding='utf8')
 online=re.sub(r'<a class="badge" href="tablet.html"[^>]*>.*?</a>','',online)

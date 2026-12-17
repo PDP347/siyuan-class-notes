@@ -24,9 +24,11 @@ description: 根据课程名、回放日期、学校回放链接或截图，定�
 
 ## 速度与设备
 
-先复用完成的素材和用户指定的模型。新装时，若没有可用 CUDA 且用户未指定模型，优先使用 faster-whisper 多语言 small 和 CPU INT8，避免默认下载 large-v3。机器较慢时先用同一音频中有语音的 60 秒测转录用时，再决定是否用更小的多语言 base。不要用英语专用模型处理中文。检查 transcript-status.json 中的实际设备，并区分下载、抽帧、转录与 AI 审核用时。不要为加速跳过课件动画审核。
+先复用完成的素材和用户指定的模型。新装时，若没有可用 CUDA 且用户未指定模型，使用默认 --model auto（CUDA 选 large-v3-turbo，CPU 选多语言 small INT8），避免默认下载 large-v3。机器较慢时先用同一音频中有语音的 60 秒测转录用时，再决定是否用更小的多语言 base。不要用英语专用模型处理中文。检查 transcript-status.json 中的实际设备，并区分下载、抽帧、转录与 AI 审核用时。不要为加速跳过课件动画审核。
 
 ## 内容质量
+
+每次生成时执行 [公式排版与字幕校正](references/quality.md)。逐段核对机器稿，结合 PPT 及原声建立限时 caption_terms，严重错句须回听校对。纪要公式依据课件逐式重排，使用 formulas 和 {{formula:编号}}，分数上下排。默认只展示结论、适用条件和符号说明。课件或讲解有推导时，将步骤写入 derivation 数组，默认折叠，多行推导按等号对齐。不要把推导重复放入重点正文。不得将公式截图或斜杠串作为重点公式。
 脚本 `process_replay.py` 提供 audio、frames、transcribe。转录为带时间的机器稿，须核对专业词语、数字、静音及低音量段。听不清标明，不补编题面。
 
 提取 PPT 前必须读取 [动画阶段审核](references/animation-review.md)。使用新版状态提取器保留后续展开阶段；不得用固定延迟补抓或全图相似就丢弃局部新增公式。完成逐页对照后写 slide-selection.json，使用 refresh_slides.py --selection 应用，保留候选历史；累加动画选完整状态，替换/隐藏动画保留多个必要步骤。

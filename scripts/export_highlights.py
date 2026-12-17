@@ -1,5 +1,6 @@
 """Generate a self-contained print view from the reviewed notes, without video."""
 import html
+from lesson_quality import math_assets
 import re
 
 
@@ -29,4 +30,4 @@ p{margin:8px 0}small{font-size:12px;color:#536074}.callout,.card{border:1px soli
 </style></head><body><div class="toolbar"><button id="print-pdf" onclick="window.print()">打印 / 保存为 PDF</button><span>目标打印机选择“另存为 PDF”</span></div><main><header><h1>''' + title + ''' · 课堂重点</h1><p>''' + date + '''</p></header>''' + body + '''<footer>保留课堂时间供回放查找；PDF 中的时间为文字索引。<br>原始回放：<a href="''' + source + '''">打开思源学堂课程回放（需登录）</a></footer></main><script>
 if(location.hash==='#print')window.addEventListener('load',async()=>{await document.fonts.ready;window.print()});
 </script></body></html>'''
-    (root / 'highlights.html').write_text(document, encoding='utf-8')
+    (root / 'highlights.html').write_text(math_assets(document), encoding='utf-8')

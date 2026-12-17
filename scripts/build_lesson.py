@@ -2,6 +2,7 @@
 import json,re,html,argparse
 from pathlib import Path
 from export_highlights import build_highlights
+from lesson_quality import formula_notes, math_assets, corrected_rows
 p=argparse.ArgumentParser();p.add_argument('--out',required=True);args=p.parse_args()
 ROOT=Path(args.out).resolve()
 TEMPLATE=Path(__file__).resolve().parents[1]/'assets'/'classroom.html'
@@ -31,18 +32,25 @@ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.t
 for(const s of DATA.slides){const section=document.createElement('section');section.className='note-section';section.id=s.id;const h=document.createElement('h3');h.textContent=s.title;const b=document.createElement('button');b.className='stamp';b.textContent=fmt(s.t)+' · 回到讲解 ↗';b.onclick=()=>seek(s.t);const img=document.createElement('img');img.className='slide-img';img.loading='lazy';img.src=s.image;img.alt=s.title;section.append(h,b,img);$('slide-pages').append(section);const link=document.createElement('button');link.className='event';link.textContent=fmt(s.t)+'　'+s.title+' ↗';link.onclick=()=>{tab('slides');section.scrollIntoView({block:'start'});seek(s.t)};$('slide-index').append(link)}
 function drawTranscript(){const query=$('search').value.trim();$('utterances').replaceChildren(...transcript.filter(s=>!query||s.text.includes(query)).map(s=>{const d=document.createElement('div');d.className='utterance';const b=document.createElement('button');b.className='stamp';b.textContent=fmt(s.start)+' ↗';b.onclick=()=>seek(s.start);const p=document.createElement('p');p.textContent=s.text;d.append(b,p);if(s.timing_note){const note=document.createElement('small');note.textContent=s.timing_note;note.className='error';d.append(note)}return d}))}
 $('search').oninput=drawTranscript;
-async function refresh(){try{let r=await fetch('transcript-reviewed.json',{cache:'no-store'});if(!r.ok)r=await fetch('transcript.json',{cache:'no-store'});if(!r.ok)throw 0;const rows=await r.json();const sig=rows.length+':'+rows.at(-1)?.end;if(sig!==signature){signature=sig;transcript=rows;drawTranscript()}let complete=false;const st=await fetch('transcript-status.json',{cache:'no-store'});if(st.ok)complete=(await st.json()).complete;$('transcript-status').textContent=(complete?'完整音频已机器转录':'转录进行中')+' · 已覆盖至 '+fmt(rows.at(-1)?.end||0)+' · 机器转录，部分术语已校正；含演示视频旁白，仍可能有识别错误';}catch{$('transcript-status').textContent='本地转录处理中，稍后自动更新'}try{const n=await fetch('spoken-notes.html',{cache:'no-store'});if(n.ok)$('spoken-notes').innerHTML=await n.text()}catch{}}
+async function refresh(){try{let r=await fetch('transcript-reviewed.json',{cache:'no-store'});if(!r.ok)r=await fetch('transcript.json',{cache:'no-store'});if(!r.ok)throw 0;const rows=await r.json();const sig=JSON.stringify(rows);if(sig!==signature){signature=sig;transcript=rows;drawTranscript()}let complete=false;const st=await fetch('transcript-status.json',{cache:'no-store'});if(st.ok)complete=(await st.json()).complete;$('transcript-status').textContent=(complete?'完整音频已机器转录':'转录进行中')+' · 已覆盖至 '+fmt(rows.at(-1)?.end||0)+' · 机器转录，专业术语及数字请结合原声核对';}catch{$('transcript-status').textContent='本地转录处理中，稍后自动更新'}try{const n=await fetch('spoken-notes.html',{cache:'no-store'});if(n.ok)$('spoken-notes').innerHTML=await n.text()}catch{}}
 ['teacher','computer'].forEach(id=>{$(id).ontimeupdate=()=>{if(id!==route)return;position=$(id).currentTime+(id==='computer'?DATA.offset:0);$('clock').textContent=fmt(position);const i=events.findLastIndex(e=>e.t<=position);if(i!==activeEvent){activeEvent=i;renderEvents()}};$(id).onerror=()=>{if(id!==route)return;$('status').textContent='媒体读取失败：可能登录链接过期，请让助手刷新回放连接'}});if(DATA.has_computer===false){$('computer').removeAttribute('src');document.querySelector('[data-route=computer]').disabled=true;document.querySelector('[data-route=computer]').textContent='无电脑路';switchRoute('teacher',false)}renderEvents();refresh();setInterval(refresh,15000);
 </script></html>'''
 notes=ROOT/'notes.html'
 if not notes.exists(): raise ValueError('Create evidence-grounded notes.html before building')
-page=re.sub(r'(<article class="paper" id="notes">)[\s\S]*?(</article>)',lambda m:m[1]+notes.read_text(encoding='utf8')+m[2],page,count=1)
+rendered_notes=formula_notes(ROOT,data,notes.read_text(encoding='utf8'))
+if data.get('caption_terms'):
+    page=page.replace('机器转录，专业术语及数字请结合原声核对','已按指定时段校正术语，仍需核对数字及原声')
+    rows=corrected_rows(ROOT,data)
+    (ROOT/'transcript-corrected.json').write_text(json.dumps(rows,ensure_ascii=False),encoding='utf8')
+    page=page.replace("fetch('transcript-reviewed.json'", "fetch('transcript-corrected.json'")
+page=re.sub(r'(<article class="paper" id="notes">)[\s\S]*?(</article>)',lambda m:m[1]+rendered_notes+m[2],page,count=1)
 page=page.replace('__LESSON_TITLE__',html.escape(data['title'])).replace('__PAGE_TITLE__',html.escape(data['title']))
 page=page.replace('__LESSON_META__',html.escape(data['date']+'　'+data.get('instructor','')))
 page=page.replace('__LESSON_SOURCE__',html.escape(data['source'],quote=True))
 page=page.replace('课件原图 · 11 页','课件原图 · '+str(len(data['slides']))+' 页')
 page=page.replace('电脑路偏移约 02:50','电脑路偏移 '+str(round(data['offset'],1))+' 秒')
-page=page.replace('__DATA__',json.dumps(data,ensure_ascii=False).replace('<','\\u003c'))
+public_data={k:v for k,v in data.items() if k not in ('caption_terms','formulas','vocabulary')}
+page=page.replace('__DATA__',json.dumps(public_data,ensure_ascii=False).replace('<','\\u003c'))
 if data.get('media_prefix'):
     page=page.replace('/media/teacher',html.escape(data['media_prefix'],quote=True)+'/teacher').replace('/media/computer',html.escape(data['media_prefix'],quote=True)+'/computer')
 if data.get('has_computer') is False:
@@ -52,7 +60,7 @@ if data.get('offset_verified') is False and data.get('has_computer'):
     page=page.replace('function seek(t){position=t;',"function seek(t){position=t;if(route==='computer'){switchRoute('teacher',false);return;}")
     page=page.replace('seek(position);if(resume',"if(next==='computer'){$('status').textContent='电脑路独立播放；双路起点尚未校准，笔记跳转将使用老师路'}else{seek(position)};if(resume")
     page=page.replace('电脑路偏移 '+str(round(data['offset'],1))+' 秒','电脑路独立播放 · 双路起点尚未校准')
-build_highlights(ROOT,data,notes.read_text(encoding='utf8'))
+build_highlights(ROOT,data,rendered_notes)
 page=page.replace('<span class="badge">在线双路 · 本地学习资料</span>', '<a class="badge" href="highlights.html#print" target="_blank" rel="noopener" style="text-decoration:none">导出重点 PDF</a>')
 page=page.replace('</html>', '<script id="video-refresh-script">'+(Path(__file__).resolve().parent.parent/'assets/video-refresh.js').read_text(encoding='utf8')+'</script></html>')
 if (ROOT/'tablet.html').exists():
@@ -63,5 +71,5 @@ page=page.replace('</style>', '</style><style id="classroom-polish">'+(Path(__fi
 page=page.replace('</html>', '<script id="classroom-resize">'+(Path(__file__).resolve().parent.parent/'assets/classroom-resize.js').read_text(encoding='utf-8-sig')+'</script></html>')
 page=page.replace('</html>', '<script id="classroom-themes">'+(Path(__file__).resolve().parent.parent/'assets/classroom-themes.js').read_text(encoding='utf-8-sig')+'</script></html>')
 page=page.replace('</html>', '<script id="classroom-captions">'+(Path(__file__).resolve().parent.parent/'assets/classroom-captions.js').read_text(encoding='utf-8-sig')+'</script></html>')
-(ROOT/'index.html').write_text(page,encoding='utf8')
+(ROOT/'index.html').write_text(math_assets(page),encoding='utf8')
 print(ROOT/'index.html')

@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +35,17 @@ def destination(platform, home):
     if home is None and env_key and os.environ.get(env_key):
         return Path(os.environ[env_key]).expanduser() / 'skills'
     return (Path(home).expanduser() if home else Path.home()) / DIRECTORIES[platform]
+
+def rename_folder(source, target):
+    # Windows file scanners may briefly hold newly copied files open.
+    for delay in (0.05, 0.15, 0.4, None):
+        try:
+            return source.rename(target)
+        except PermissionError:
+            if os.name != 'nt' or delay is None or target.exists():
+                raise
+            time.sleep(delay)
+
 
 def install(a):
     base = Path(a.skills_dir).expanduser() if a.skills_dir else destination(a.platform, a.home)
@@ -64,12 +76,12 @@ def install(a):
             backup_root = base.parent / 'siyuan-skill-backups'
             backup_root.mkdir(exist_ok=True)
             backup = Path(tempfile.mkdtemp(prefix='previous-', dir=backup_root)) / target.name
-            target.rename(backup)
+            rename_folder(target, backup)
         try:
-            stage.rename(target)
+            rename_folder(stage, target)
         except Exception:
             if backup:
-                backup.rename(target)
+                rename_folder(backup, target)
             raise
     finally:
         if stage.exists():

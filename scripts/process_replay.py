@@ -64,6 +64,7 @@ else:
         if os.name=='nt' and lib.exists():
             os.environ['PATH']=str(lib)+os.pathsep+os.environ['PATH']
             dll_handles.append(os.add_dll_directory(str(lib)))
+    from lesson_quality import choose_model
     from faster_whisper import WhisperModel
     import ctranslate2
     mode=os.environ.get('SIYUAN_USE_CUDA','auto').lower()
@@ -72,11 +73,19 @@ else:
     except RuntimeError:
         gpu=False
     rows=json.loads((out/'transcript.json').read_text(encoding='utf8')) if a.resume and (out/'transcript.json').exists() else []
+    hints=[]
+    if (out/'lesson.json').exists():
+        lesson=json.loads((out/'lesson.json').read_text(encoding='utf8'))
+        hints=list(dict.fromkeys(lesson.get('vocabulary',[])+[r['to'] for r in lesson.get('caption_terms',[])]))
     def transcribe(device):
-        save('transcript-status.json',{'complete':False,'device':device,'segments':len(rows)})
-        model=WhisperModel(a.model,device=device,compute_type='float16' if device=='cuda' else 'int8',cpu_threads=int(os.environ.get('SIYUAN_CPU_THREADS','8')))
+        selected=choose_model(a.model,device)
+        model_name=Path(selected).name
+        print(f'Transcribing with {model_name} on {device}',flush=True)
+        save('transcript-status.json',{'complete':False,'device':device,'model':model_name,'segments':len(rows)})
+        model=WhisperModel(selected,device=device,compute_type='float16' if device=='cuda' else 'int8',cpu_threads=int(os.environ.get('SIYUAN_CPU_THREADS','8')))
         start=rows[-1]['end'] if rows else 0
         options={'clip_timestamps':str(start)} if start else {'vad_filter':True}
+        if hints: options['initial_prompt']='、'.join(hints)[:180]
         segments,info=model.transcribe(str(out/'audio.ogg'),language='zh',beam_size=int(os.environ.get('SIYUAN_BEAM_SIZE','1')),condition_on_previous_text=False,**options)
         for s in segments:
             begin=max(s.start,rows[-1]['end'] if rows else 0)
@@ -85,10 +94,10 @@ else:
             rows.append({'start':begin,'end':s.end,'text':s.text,'avg_logprob':s.avg_logprob,'no_speech_prob':s.no_speech_prob})
             save('transcript.json',rows)
             if len(rows)%30==0:
-                save('transcript-status.json',{'complete':False,'device':device,'processed_seconds':s.end,'duration':info.duration})
+                save('transcript-status.json',{'complete':False,'device':device,'model':model_name,'processed_seconds':s.end,'duration':info.duration})
             if len(rows)%30==0:print(f'Transcribed through {s.end:.0f}s',flush=True)
         save('transcript.json',rows)
-        save('transcript-status.json',{'duration':info.duration,'segments':len(rows),'device':device,'complete':True,'review':'machine transcript, uncorrected'})
+        save('transcript-status.json',{'duration':info.duration,'segments':len(rows),'device':device,'model':model_name,'complete':True,'review':'machine transcript, uncorrected'})
     try:
         transcribe('cuda' if gpu else 'cpu')
     except (RuntimeError,OSError,ValueError) as exc:

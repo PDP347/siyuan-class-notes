@@ -5,7 +5,7 @@ from urllib.parse import urlparse,unquote
 from http.server import ThreadingHTTPServer
 
 def main():
- p=argparse.ArgumentParser();p.add_argument('--root',required=True,help='Parent directory containing lesson ID folders');p.add_argument('--lesson');p.add_argument('--batch',action='store_true');p.add_argument('--model');p.add_argument('--deps');a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--root',required=True,help='Parent directory containing lesson ID folders');p.add_argument('--lesson');p.add_argument('--batch',action='store_true');p.add_argument('--model',default='auto',help='auto, local model path, or none for materials only');p.add_argument('--deps');a=p.parse_args()
  root=Path(a.root).resolve()
  if not a.batch and (not a.lesson or not a.lesson.isdigit() or not (root/a.lesson/'index.html').exists()):p.error('Lesson ID must identify an existing lesson folder, or use --batch')
  os.environ['SIYUAN_OUTPUT']=str(root)
@@ -14,7 +14,7 @@ def main():
   if os.environ.get('SIYUAN_'+route.upper()):MEDIA.setdefault(a.lesson,{})[route]=os.environ['SIYUAN_'+route.upper()]
  token=secrets.token_urlsafe(32);origin='http://127.0.0.1:18768'
  from batch_queue import BatchQueue
- queue=BatchQueue(root,MEDIA,a.model,a.deps);queue.start()
+ queue=BatchQueue(root,MEDIA,None if a.model=="none" else a.model,a.deps);queue.start()
  class Handler(Base):
   def reply(self,code,data):
    b=json.dumps(data).encode();self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)

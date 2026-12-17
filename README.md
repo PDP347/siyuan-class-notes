@@ -97,3 +97,7 @@ python scripts/serve_lesson.py --root /path/to/output-parent --lesson LESSON_ID
 新版提取音频时按媒体时间戳补齐间断。若某节字幕仍偏早，打开「字幕同步」点「延后 0.2 秒」，偏晚则点「提前」。每节每路独立保存，可重置。电脑路未核准时请用老师路。旧网页需要重新生成才能使用控件，旧音轨发生累积偏移时应重新提取并转录到新目录。
 
 默认自动尝试可用的 NVIDIA CUDA，缺少兼容运行库或显存不足时尝试 CPU INT8。可设置 SIYUAN_USE_CUDA=0 强制 CPU。批处理页显示已完成阶段用时及最终转录设备。CPU 较慢可先用多语言 small 模型，专业术语需要复核。首次下载模型、学校网络和 AI 审核耗时另计。
+
+## 模型、字幕与数学公式
+
+新版默认自动选模型。可用 NVIDIA CUDA 选 large-v3-turbo，CPU 选多语言 small INT8。首次可能下载模型。指定本地模型可覆盖自动选择，批处理仅取素材请传 `--model none`。生成时让当前 AI 依据课件和原声校对字幕，分式、上下标和多行推导用数学排版。旧网页需重新校对和构建。[使用说明](references/quality.md)

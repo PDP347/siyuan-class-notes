@@ -7,10 +7,10 @@
 使用 Python 3.10+，先按 INSTALL.md 配置 FFmpeg、转录和抽帧依赖，以及本机可用的模型。停止旧的连接服务后启动同一端口的批量服务（已有临时视频地址会失效，请避免在其他课堂处理中切换）：
 
 ```text
-python scripts/serve_lesson.py --root OUTPUT_PARENT --batch --model MODEL_PATH --deps DEPS_PATH
+python scripts/serve_lesson.py --root OUTPUT_PARENT --batch --model auto --deps DEPS_PATH
 ```
 
-`--deps` 在依赖已安装时可省略；不传 `--model` 则只提取素材，不会完成转录。沿用现有 SIYUAN_USE_CUDA 等转录设置，不会自动下载大模型。
+`--deps` 在依赖已安装时可省略；默认 auto 首次可能下载模型。可传本机模型路径，或用 `--model none` 仅提取素材。
 
 在 Edge 或 Chrome 扩展管理页重新加载本包的 extension（版本 1.3.0），再刷新本地网页。浏览器登录旧版思源学堂，打开 http://127.0.0.1:18768/batch.html 。
 

@@ -147,6 +147,7 @@ class BatchQueue:
                             device = json.loads((folder/'transcript-status.json').read_text(encoding='utf8')).get('device')
                             if device in ('cpu','cuda'):
                                 row['device'] = device
+                                row['model'] = json.loads((folder/'transcript-status.json').read_text(encoding='utf8')).get('model','')
                         except (OSError, ValueError):
                             pass
                     self.save()
