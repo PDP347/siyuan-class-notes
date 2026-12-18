@@ -25,6 +25,12 @@ main{min-width:0}section{padding:22px 25px;margin-bottom:18px}
 #sync,#start{background:#3962aa;color:white;border-color:#5381cf;font-weight:550}
 #sync:hover,#start:hover{background:#406dbb}
 .explain{margin-top:8px;font-size:14px;color:#b0bfd3}#status{color:#efd096;margin-top:12px;overflow-wrap:anywhere}
+.connection-row{margin-top:10px;font-size:13px;color:var(--soft)}
+.connection-row .picker{cursor:pointer}.connection-row input{margin:0;width:16px;height:16px;accent-color:#709fff}
+#connection{display:inline-flex;align-items:center;gap:7px;font-variant-numeric:tabular-nums}
+#connection::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+#connection[data-state=up]{color:#8adabe}#connection[data-state=busy]{color:#efd096}#connection[data-state=down]{color:#ffb092}
+#reconnect{padding:3px 11px;font-size:13px}
 details{margin-top:12px}summary{cursor:pointer;color:#a6bde2;font-size:14px;width:fit-content}textarea{display:block;width:100%;min-height:95px;background:#171b22;color:inherit;border:1px solid #526681;padding:14px;border-radius:10px;margin:10px 0}
 .picker{display:flex;gap:8px;align-items:center;color:#b7c5d9;font-size:14px}
 #actions{margin:17px 0 7px}#selection{color:#bbd4fd;font-size:14px}#jobs{margin-top:14px}
@@ -43,8 +49,11 @@ details{margin-top:12px}summary{cursor:pointer;color:#a6bde2;font-size:14px;widt
 <main>
 <section><div class="bar spread"><h2>从学校列表选择回放</h2><button id="sync">收取已打开的旧版回放列表</button></div>
 <p class="explain">在同一浏览器打开旧版课程的录播列表，换课或翻页后回到这里。只收取已加载的回放，重复条目自动合并。</p>
-<label class="picker" style="margin-top:10px;width:fit-content;cursor:pointer"><input type="checkbox" id="auto" checked style="margin:0;width:16px;height:16px;accent-color:#709fff">打开或返回此页时自动收取</label>
-<p id="status" role="status">请先登录旧版思源学堂，确认已启用回放连接扩展。</p>
+<div class="bar spread connection-row">
+ <label class="picker"><input type="checkbox" id="auto" checked>打开或返回此页时自动收取</label>
+ <div class="bar"><span id="connection" role="status">扩展待检测</span><button id="reconnect" hidden>重新连接</button></div>
+</div>
+<p id="status" role="status">请在同一浏览器打开旧版思源学堂的录播列表。</p>
 <details id="diagnostics" hidden><summary>收取详情</summary><small id="details"></small> <button id="diagnose">导出列表诊断</button></details>
 <details><summary>备用 · 手动添加链接</summary><textarea id="sources" aria-label="旧版回放链接，每行一个" placeholder="https://lms.xjtu.edu.cn/course/课程号/learning-activity#/活动号"></textarea><button id="add">添加到队列</button> <small>每行一条，只添加课程录播。重复链接自动忽略。</small></details></section>
 <section><div class="bar spread"><div><h2 id="course-heading">全部课程</h2><small id="total"></small></div>
@@ -56,8 +65,88 @@ details{margin-top:12px}summary{cursor:pointer;color:#a6bde2;font-size:14px;widt
 let latestDiagnostic=null,finished=new Set();
 let running=false,selected=new Set(),rows=[],token;
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function ext(action,source){return new Promise((resolve,reject)=>{const id=crypto.randomUUID();const receive=e=>{if(e.source===window&&e.origin===location.origin&&e.data?.type==='siyuan-result'&&e.data.id===id){clearTimeout(timer);window.removeEventListener('message',receive);e.data.error?reject(Error(e.data.error)):resolve(e.data)}};const timer=setTimeout(()=>{window.removeEventListener('message',receive);reject(Error('扩展未连接，请重新加载扩展并刷新此页'))},action==='catalog'?16000:5000);window.addEventListener('message',receive);window.postMessage({type:'siyuan-connect',id,action,source},location.origin)})}
-async function post(path,data){token||=(await(await fetch('/api/session')).json()).token;const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify(data)});const result=await r.json();if(!r.ok)throw Error(result.error||'请求失败');return result}
+function connection(state,label){
+ $('connection').dataset.state=state;
+ $('connection').textContent=label;
+ $('reconnect').hidden=state!=='down';
+}
+function bridgeError(kind,message){return Object.assign(Error(message),{kind})}
+function askExtension(action,source,timeout=5000){
+ return new Promise((resolve,reject)=>{
+  const id=crypto.randomUUID();
+  let acknowledged=false;
+  function finish(){clearTimeout(timer);window.removeEventListener('message',receive)}
+  function receive(e){
+   if(e.source!==window||e.origin!==location.origin||e.data?.id!==id)return;
+   if(e.data.type==='siyuan-ack'){acknowledged=true;return}
+   if(e.data.type!=='siyuan-result')return;
+   finish();
+   if(e.data.error){
+    // Earlier bridge versions do not send an acknowledgement or an error kind.
+    const kind=e.data.kind||(String(e.data.error).includes('浏览器连接已断开')?'legacy':'action');
+    reject(bridgeError(kind,e.data.error));
+   }else resolve(e.data);
+  }
+  const timer=setTimeout(()=>{
+   finish();
+   if(action==='catalog')reject(bridgeError('catalog','扩展已响应，学校列表读取超时。请切回目标录播列表，等页面显示后再回来。'));
+   else if(action==='ping'&&!acknowledged)reject(bridgeError('silent','本页未收到扩展回应，请确认在安装扩展的同一浏览器中打开。'));
+   else reject(bridgeError('worker','扩展响应超时，请稍后重试。'));
+  },timeout);
+  window.addEventListener('message',receive);
+  window.postMessage({type:'siyuan-connect',id,action,source},location.origin);
+ });
+}
+let probing=null,connectedOnce=false;
+async function probe(){
+ let last;
+ for(const timeout of [1200,2500,5000]){
+  if(last){connection('busy','正在恢复连接…');await sleep(300)}
+  else connection('busy','正在检测扩展…');
+  try{
+   const info=await askExtension('ping',undefined,timeout);
+   if(!info.ok&&!info.batch&&!info.catalog)throw bridgeError('worker','扩展未返回连接状态，请稍后重试。');
+   connectedOnce=true;
+   connection('up','扩展已连接'+(info.version?' · '+info.version:''));
+   return info;
+  }catch(e){
+   last=e;
+   if(e.kind==='stale'||e.kind==='action')break;
+  }
+ }
+ connection('down',last.kind==='worker'?'扩展响应超时':'等待重新连接');
+ throw last;
+}
+async function ext(action,source){
+ if(action==='ping'){
+  if(!probing)probing=probe().finally(()=>{probing=null});
+  return probing;
+ }
+ try{return await askExtension(action,source,action==='catalog'?16000:5000)}
+ catch(e){
+  // Only repeat a read. Never open or close a second tab on a delayed reply.
+  if(action==='poll'&&['legacy','worker'].includes(e.kind)){
+   await ext('ping');return askExtension('poll',source);
+  }
+  throw e;
+ }
+}
+async function post(path,data){
+ // A restart rotates the local session. A 403 is returned before any action runs.
+ for(let i=0;i<2;i++){
+  if(!token){
+   const session=await fetch('/api/session',{cache:'no-store'});
+   if(!session.ok)throw Error('无法读取本机服务会话，请检查批处理服务。');
+   token=(await session.json()).token;
+  }
+  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Session':token},body:JSON.stringify(data)});
+  if(response.status===403){token=null;continue}
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'本机请求失败');
+  return result;
+ }
+ throw Error('本机服务会话无法恢复，请检查批处理服务。');
+}
 
 function lessonTime(row){
  const match=(row.title||'').match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
@@ -185,7 +274,10 @@ async function refresh(){
  }
  return data;
 }
-function reportError(e){$('status').textContent=e.message}
+function reportError(e){
+ $('status').textContent=e instanceof TypeError&&/fetch/i.test(e.message)
+  ?'暂时无法访问本机批处理服务，请检查服务是否在运行。':e.message;
+}
 $('sort-order').onchange=()=>{rows=sortJobs(rows,$('sort-order').value);drawList()};
 async function mergeReplays(items){
  const known=new Map(rows.map(r=>[r.source,r])),fresh=items.filter(r=>!known.has(r.source));
@@ -198,46 +290,86 @@ async function mergeReplays(items){
  if(missing.length)await refresh();
  return fresh;
 }
-async function collect(automatic=false){
- if(scanning||(automatic&&(!$('auto').checked||running||document.hidden)))return;
+// Reload only an idle local tab with a stale page bridge, never the extension.
+// A failed first install, a slow catalog, or a disabled extension must not loop.
+async function restoreIdlePage(error,explicit){
+ if(!['stale','legacy','silent'].includes(error.kind))return false;
+ if(error.kind==='silent'&&!connectedOnce&&!explicit)return false;
+ const active=r=>['connecting','ready','processing'].includes(r.state);
+ function safe(){
+  return !document.hidden&&!running&&!$('start').disabled&&!selected.size&&!$('sources').value
+   &&!rows.some(active)
+   &&Date.now()-Number(getSetting('lastRestore')||0)>60000;
+ }
+ if(!safe())return false;
+ try{
+  const response=await fetch('/api/batch',{cache:'no-store',signal:AbortSignal.timeout(3000)});
+  if(!response.ok||(await response.json()).jobs.some(active)||!safe())return false;
+  const stamp=String(Date.now());
+  setSetting('lastRestore',stamp);
+  if(getSetting('lastRestore')!==stamp)return false;
+  $('status').textContent='正在恢复本页的扩展连接…';
+  location.reload();return true;
+ }catch{return false}
+}
+let scanAgain=false;
+async function collect(automatic=false,explicitReconnect=false){
+ if(automatic&&(!$('auto').checked||running||document.hidden))return;
+ if(scanning){if(automatic)scanAgain=true;return}
  scanning=true;$('sync').disabled=true;const before=choice;
  try{
   if(!automatic)$('status').textContent='正在读取已打开的录播列表…';
   const ping=await ext('ping');
-  if(!ping.catalog)throw Error('请重新加载回放连接扩展，并刷新学校列表和本页');
+  if(!ping.catalog)throw Error('当前扩展版本不支持列表收取，请升级思源课堂回放连接。');
+  if(automatic&&(!$('auto').checked||running||document.hidden))return;
   const result=await ext('catalog'),d=result.diagnostic||{};
   latestDiagnostic=d;$('diagnostics').hidden=false;
-  const details='学校页 '+(d.pages||0)+' 个，已读取框架 '+(d.frames||0)+' 个，回放行 '+(d.rows||0)+' 条，缺少入口 '+(d.missingEntry||0)+' 条，入口歧义 '+(d.ambiguous||0)+' 条，读取失败 '+(d.failedPages||0)+' 页，活动编号匹配 '+(d.angularMatched||0)+' 条，活动数据不可读 '+(d.angularUnavailable||0)+' 条。';
+  const details='学校页 '+(d.pages||0)+' 个，已读取框架 '+(d.frames||0)+' 个，回放行 '+(d.rows||0)+' 条，缺少入口 '+(d.missingEntry||0)+' 条，入口歧义 '+(d.ambiguous||0)+' 条，休眠 '+(d.sleeping||0)+' 页，超时 '+(d.timedOut||0)+' 页，读取失败 '+(d.failedPages||0)+' 页，活动编号匹配 '+(d.angularMatched||0)+' 条，活动数据不可读 '+(d.angularUnavailable||0)+' 条。';
   $('details').textContent=details;
+  const skipped=(d.sleeping||0)+(d.timedOut||0);
   const items=[...new Map((result.replays||[]).filter(r=>courseOf(r.source)!=='unknown').map(r=>[r.source,r])).values()];
   if(!items.length){
    lastScan='';
-   $('status').textContent='未读到旧版录播列表，已保留历史课程。请在同一浏览器打开能看到影片长度的课程录播列表，再点收取。';
+   $('status').textContent=skipped
+    ?'扩展已连接，'+skipped+' 个学校标签页休眠或响应超时。请切回录播列表，等显示影片长度后再回来。已保留历史课程。'
+    :d.failedPages?'扩展已连接，但无法读取学校页。请检查思源学堂的站点访问权限。'
+    :'未读到旧版录播列表，已保留历史课程。请在同一浏览器打开能看到影片长度的课程录播列表，再点收取。';
    return;
   }
   const ids=new Set(items.map(r=>courseOf(r.source)));
   const key=JSON.stringify([result.preferredCourse,result.accessed,items.map(r=>r.source).sort()]);
-  if(automatic&&key===lastScan)return;
+  const unchanged=automatic&&key===lastScan;
   const fresh=await mergeReplays(items);
   const addedIds=new Set(fresh.map(r=>courseOf(r.source)));
   const preferred=ids.has(result.preferredCourse)?result.preferredCourse:
    ids.size===1?[...ids][0]:addedIds.size===1?[...addedIds][0]:null;
-  if(before===choice&&preferred&&groups.has(preferred)&&!(automatic&&selected.size))choose(preferred);
+  if(!unchanged&&before===choice&&preferred&&groups.has(preferred)&&!((automatic||explicitReconnect)&&selected.size))choose(preferred);
   const names=[...ids].map(id=>groups.get(id)?.name||'课程 '+id);
   const label=names.length<=2?names.join('、'):names.length+' 门课程';
   lastScan=key;
   $('status').textContent='已收取 '+label+' 的 '+items.length+' 条回放，新增 '+fresh.length+' 条，已有 '+(items.length-fresh.length)+' 条。'+
-    (ids.size>1?'可在左侧切换课程。':activeCourse!==preferred?'已保留当前选择，可在左侧切换课程。':'仅收取已加载的分页。');
- }catch(e){reportError(e)}
- finally{scanning=false;$('sync').disabled=false}
+    (ids.size>1?'可在左侧切换课程。':activeCourse!==preferred?'已保留当前选择，可在左侧切换课程。':'仅收取已加载的分页。')+
+    (skipped?'跳过 '+skipped+' 个休眠或超时的学校标签页。':'');
+ }catch(e){
+  $('diagnostics').hidden=true;
+  if(['worker','silent','stale','legacy'].includes(e.kind)){
+   connection('down','等待重新连接');
+   if(await restoreIdlePage(e,explicitReconnect))return;
+  }
+  reportError(e);
+ }finally{
+  scanning=false;$('sync').disabled=false;
+  if(scanAgain){scanAgain=false;schedule()}
+ }
 }
 $('sync').onclick=()=>collect();
+$('reconnect').onclick=()=>collect(false,true);
 $('auto').checked=getSetting('auto')!=='off';
 let timer;
 function schedule(){clearTimeout(timer);if(!document.hidden&&$('auto').checked)timer=setTimeout(()=>collect(true),450)}
 $('auto').onchange=()=>{setSetting('auto',$('auto').checked?'on':'off');schedule()};
-document.addEventListener('visibilitychange',schedule);
-window.addEventListener('focus',schedule);
+for(const name of ['visibilitychange','resume'])document.addEventListener(name,schedule);
+for(const name of ['focus','pageshow','online'])window.addEventListener(name,schedule);
 $('diagnose').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(latestDiagnostic,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='siyuan-list-diagnostic.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 $('add').onclick=async()=>{
  try{
@@ -274,7 +406,7 @@ $('start').onclick=async()=>{
  if(!batch.size){$('status').textContent='请先勾选需要同步的回放';return}
  running=true;$('start').disabled=true;
  try{
-  const capabilities=await refresh();if(capabilities.parallel_sync!==3)throw Error('当前服务仍为串行版。请等待正在处理的课堂完成，再重启课堂批处理服务。');const ping=await ext('ping');if(!ping.batch)throw Error('请先重新加载连接扩展');
+  const capabilities=await refresh();if(capabilities.parallel_sync!==3)throw Error('当前服务仍为串行版。请等待正在处理的课堂完成，再重启课堂批处理服务。');const ping=await ext('ping');if(!ping.batch)throw Error('当前扩展版本未提供批处理功能，请升级思源课堂回放连接。');
   while(running){
    await refresh();
    for(const row of rows){

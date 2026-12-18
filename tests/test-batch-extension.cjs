@@ -2,7 +2,8 @@ const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/st
 let click,opened;
 let state,listener,removed=[],n=0;
 const chrome={action:{onClicked:{addListener(fn){click=fn}}},storage:{session:{get:async()=>({state}),set:async v=>{state=structuredClone(v.state)}}},tabs:{query:async()=>[],create:async options=>{opened=options.url;return {id:++n}},remove:async id=>removed.push(id),onRemoved:{addListener(){}}},runtime:{onMessage:{addListener(fn){listener=fn}}}};
-vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../extension/background.js'),'utf8'),{chrome,URL,Date,Promise,Object,Error,Number});
+chrome.runtime.getManifest=()=>require('../extension/manifest.json');
+vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../extension/background.js'),'utf8'),{chrome,URL,Date,Promise,Object,Error,Number,setTimeout:(fn,ms)=>setTimeout(fn,ms===4500?90:ms),clearTimeout});
 const local={url:'http://127.0.0.1:18768/batch.html',tab:{id:99}},school=id=>({url:'https://rms-v5.xjtu.edu.cn/player',tab:{id}});
 const send=(m,s=local)=>new Promise(r=>listener(m,s,r));
 (async()=>{await click();assert.equal(opened,'http://127.0.0.1:18768/batch.html');n=0;const a='https://lms.xjtu.edu.cn/course/1/learning-activity#/10',b='https://lms.xjtu.edu.cn/course/1/learning-activity#/11';
@@ -22,4 +23,30 @@ const catalog=await send({type:'catalog'});
 assert.equal(catalog.preferredCourse,'997');
 assert.equal(catalog.replays.length,2);
 console.log('PASS: prefer latest recording list, ignore unrelated LMS tabs, merge duplicates');
+const scanned=[];
+chrome.tabs.query=async()=>[{id:1,frozen:true},{id:2,discarded:true},{id:3},{id:4,lastAccessed:20},{id:5}];
+let stall;
+const started=new Promise(resolve=>{stall=resolve});
+chrome.scripting.executeScript=async({target:{tabId}})=>{
+ scanned.push(tabId);
+ if(tabId===3){stall();return new Promise(()=>{})}
+ if(tabId===5)throw Error('Tab closed');
+ return [{result:{replays:[{source:newer}]}}];
+};
+const slow=send({type:'catalog'});await started;
+// An unresponsive LMS tab must never take the job lock or delay a health check.
+const fast=Promise.all([send({type:'ping'}),send({type:'poll',source:b})]);
+const [ping,poll]=await Promise.race([fast,slow.then(()=>null)]);
+assert.equal(ping.version,chrome.runtime.getManifest().version);
+assert.equal(poll.media.teacher,'https://media.xjtu.edu.cn/b');
+const partial=await slow;
+assert.deepEqual(scanned,[3,4,5]);
+assert.equal(partial.diagnostic.sleeping,2);
+assert.equal(partial.diagnostic.timedOut,1);
+assert.equal(partial.diagnostic.failedPages,1);
+assert.equal(partial.preferredCourse,'997');
+assert.equal(partial.replays.length,1);
+assert.equal(Object.keys(await send({type:'ping'},school(1))).length,0);
+assert.equal((await send({type:'catalog'},{url:'http://127.0.0.1:18769/batch.html'})).ok,undefined);
+console.log('PASS: slow, frozen, discarded and closed tabs isolated from ping and job polling');
 })().catch(e=>{console.error(e);process.exit(1)});
