@@ -14,14 +14,6 @@
    if($('status').textContent.startsWith('首张课件'))$('status').textContent='在线播放 · 不保存完整视频';
   },{once:true});
  }
- const theme=$('classroom-theme-picker');
- const palette=document.createElement('details');
- palette.className='palette';
- const toggle=document.createElement('summary');toggle.textContent='配色';
- palette.append(toggle,theme);header.append(palette);
- document.addEventListener('click',e=>{if(!palette.contains(e.target))palette.open=false});
- theme.addEventListener('click',e=>{if(e.target.closest('button'))palette.open=false});
- document.addEventListener('keydown',e=>{if(e.key==='Escape')palette.open=false});
  const reset=document.createElement('button');reset.textContent='重置布局';reset.className='badge';reset.id='reset-layout';
  header.append(reset);
  const handles=[],key='siyuan-studio-layout-v1',defaults=[58,74];

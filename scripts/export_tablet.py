@@ -8,16 +8,16 @@ rows=corrected_rows(root,data)
 page=(root/'index.html').read_text(encoding='utf8')
 page=re.sub(r'<style id="classroom-desktop">[\s\S]*?</style>', '', page)
 page=re.sub(r'<script id="desktop-controls">[\s\S]*?</script>', '', page)
-# Re-exporting a previously built page should use the current caption UI.
-caption_js=(Path(__file__).resolve().parents[1]/'assets/classroom-captions.js').read_text(encoding='utf-8-sig')
-caption_tag='<script id="classroom-captions">'+caption_js+'</script>'
-page=re.sub(r'<script id="classroom-captions">[\s\S]*?</script>','',page)
-page=page.replace('</html>',caption_tag+'</html>')
+# Re-export older lessons with the current shared palette and caption UI.
+for name in ('classroom-themes', 'classroom-captions'):
+    script=(Path(__file__).resolve().parents[1]/'assets'/(name+'.js')).read_text(encoding='utf-8-sig')
+    page=re.sub(r'<script id="'+name+'">[\s\S]*?</script>','',page)
+    page=page.replace('</html>',f'<script id="{name}">'+script+'</script></html>')
 page=re.sub(r'<script id="video-refresh-script">[\s\S]*?</script>','',page)
 page=re.sub(r'<a class="badge" href="tablet.html"[^>]*>.*?</a>','',page)
 css='''
 html,body{width:100%;height:100%;overflow:hidden}header{min-height:94px;height:auto;gap:10px}header>div{min-width:0}header h1{font-size:clamp(17px,2.2vw,23px)}header .badge{flex-shrink:0}main{height:calc(100dvh - 108px);grid-template-columns:minmax(0,53fr) minmax(0,47fr)}.left,.right,.paper,.screen{min-width:0;min-height:0}.left{max-height:none}.paper{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.right{grid-template-rows:minmax(200px,42fr) minmax(0,58fr)}.equation{font-size:clamp(22px,2.5vw,30px);overflow-x:auto}.filters{flex-wrap:wrap}.tabs button,.filters button,.stamp{min-height:44px}.offline-player{width:100%;padding:16px;text-align:center}.offline-player audio{width:100%;margin-top:20px}.offline-player p{font-size:13px;color:#b5c2d8}.video-head{flex-wrap:wrap}.video-foot{flex-wrap:wrap}.events{overscroll-behavior:contain}
-@media(min-width:700px){body{display:grid;grid-template-rows:auto minmax(0,1fr)}main{height:100%;min-height:0}header{flex-wrap:wrap}}
+@media(min-width:700px){body{display:grid;grid-template-rows:auto minmax(0,1fr)}main{height:100%;min-height:0}body header{flex-wrap:nowrap}header>div:first-child{flex:1;min-width:0}body header h1{overflow-wrap:anywhere}}
 @media(min-width:700px) and (max-width:1050px){header{padding:12px 16px}.paper{padding:18px}.tabs{padding:10px;gap:2px}.tabs button{padding:7px 10px}main{gap:9px;padding:0 9px 9px}.timeline-head{padding:12px}.events{padding:0 8px 12px}.event{gap:8px;padding:12px 8px}.callout,.card{padding:14px}.right{grid-template-rows:minmax(230px,38fr) minmax(0,62fr)}}
 @media(max-width:699px){html,body{height:auto;overflow:auto}header{padding:14px;flex-wrap:wrap}main{height:auto;display:flex;flex-direction:column;padding:0 10px 16px}.left{height:65dvh;min-height:360px}.right{height:70dvh;min-height:550px;grid-template-rows:240px 1fr}.paper{padding:18px}.equation{font-size:23px}}
 @media print{html,body{height:auto;overflow:visible;background:white;color:black}header,.right,.tabs,#transcript,#slides,#spoken-notes{display:none!important}main{display:block;height:auto}.left,.paper{height:auto;overflow:visible;background:white;color:black;max-height:none}.callout,.card{background:white;color:black;break-inside:avoid}.equation{color:black}.stamp{color:#333;background:white}}

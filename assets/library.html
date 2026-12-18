@@ -11,6 +11,7 @@ header,.choices,nav,.brand,a,button{display:flex;align-items:center}
 header{flex:none;gap:20px;padding:10px 21px;border-bottom:1px solid var(--line);background:var(--panel)}
 .brand{gap:10px;font-size:17px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
 svg{width:28px;height:28px;color:var(--blue)}
+.brand svg path{stroke:var(--panel)}
 button,select,a{height:34px;border-radius:8px;color:var(--text);font:inherit;cursor:pointer;border:1px solid var(--line);background:none;text-decoration:none;padding:0 11px;white-space:nowrap}
 button:hover,a:hover,select:hover{background:var(--surface);color:var(--blue)}
 :focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
@@ -108,7 +109,10 @@ function syncPalette(){
  }
  document.documentElement.style.colorScheme='var(--scheme)';
 }
-frame.onload=syncPalette;
+frame.onload=()=>{
+ frame.contentDocument?.addEventListener('siyuan-theme-change',syncPalette);
+ syncPalette();
+};
 window.addEventListener('storage',()=>setTimeout(syncPalette,20));
 select.onchange=()=>show(items.filter(r=>r.course_id===select.value).at(-1).id);
 el('back').onclick=()=>{const rows=courseItems();show(rows[rows.indexOf(current)-1]?.id)};

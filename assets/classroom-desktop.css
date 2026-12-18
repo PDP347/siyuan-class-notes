@@ -7,9 +7,6 @@ header small{font-size:12px;margin-top:2px}
 header>.badge,.palette summary{flex:none;font-size:12px;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:7px 11px;color:var(--text);min-height:34px;background:var(--panel)}
 header>a[download]{color:var(--blue)}header>a[href="tablet.html"]{order:2;background:var(--blue);color:var(--bg)}
 header .palette,header #reset-layout{order:1}
-.palette{position:relative}.palette summary{list-style:none}
-.palette summary:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--blue);margin-right:7px}
-.palette #classroom-theme-picker{position:absolute;z-index:12;right:0;top:calc(100% + 6px);width:max-content;box-shadow:0 10px 32px #09091540;padding:12px}
 body main{height:auto;flex:1;min-height:0;margin:0 18px 13px;padding:0;gap:0;display:grid;grid-template-columns:minmax(0,clamp(345px,var(--video,58%),100% - 324px)) 14px minmax(0,1fr);grid-template-rows:minmax(0,clamp(300px,var(--top,74%),100% - 126px)) 14px minmax(0,1fr)}
 .right{display:contents}
 .panel{border-radius:14px;min-width:0;min-height:0;box-shadow:none}
@@ -79,7 +76,7 @@ html[data-classroom-theme=studio] .callout b{color:#9ee7cd}
 #events .current strong{color:var(--blue)}
 @media(max-width:1050px){header{padding:8px 12px}body main{margin:0 9px 9px}.timeline-head>small{display:none}.scroll-arrows{margin-left:auto}.video-head{gap:3px}.video-head button,.video-head summary,.video-head #ai-captions-toggle{font-size:12px;padding:4px 6px}.paper{padding:16px}.paper .card,.paper .callout{padding:13px}}
 @media(max-width:780px),(max-height:490px){
- body{height:auto;overflow:auto}header{flex-wrap:wrap}header>div:first-child,header>div{flex:0 0 100%;min-width:0}header h1{white-space:normal}header>.badge,.palette summary{font-size:12px;padding:5px 8px}header .palette #classroom-theme-picker{left:50%;right:auto;transform:translateX(-50%)}
+ body{height:auto;overflow:auto}header{flex-wrap:wrap}header>div:first-child,header>div{flex:0 0 100%;min-width:0}header h1{white-space:normal}header>.badge,.palette summary{font-size:12px;padding:5px 8px}
  body main{display:flex;flex-direction:column;gap:10px}
  .split{display:none}.left{order:2;height:75dvh;min-height:345px}.caption-host{order:0;height:65dvh;min-height:375px}.timeline{height:180px;order:1}
  .timeline-head .scroll-arrows{display:none}.video-foot{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;padding:6px 8px}.video-foot>#status{grid-column:auto;line-height:16px}.video-foot>a,.video-foot>button{padding:4px 6px}
