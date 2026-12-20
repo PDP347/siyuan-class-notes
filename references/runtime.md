@@ -42,7 +42,7 @@ python scripts/serve_lesson.py --root OUTPUT_PARENT --lesson LESSON_ID
 
 ## 统一阅读页
 
-同一用户的活动目录放在同一个 OUTPUT_PARENT 下。桌面构建会写入每节的 `reader-entry.json`，汇总为 `0/library.json` 和 `0/library.html`。0 是本机目录保留号，兼容原服务仅允许数字目录的限制。重启服务也会重建索引。目录只含课名、课次、时间、编号、页数及标题，所有课堂文件仍在各自的活动目录。分享项目时不要上传 OUTPUT_PARENT。
+同一用户的活动目录放在同一个 OUTPUT_PARENT 下。桌面构建会写入每节的 `reader-entry.json`，汇总为 `0/library.json` 和 `0/library.html`。0 是本机目录保留号。服务直接从阅读页模板和各节已登记的条目提供最新目录，启动时无需改写已打开的目录文件。目录只含课名、课次、时间、编号、页数及标题，所有课堂文件仍在各自的活动目录。分享项目时不要上传 OUTPUT_PARENT。
 
 使用 `http://127.0.0.1:18768/0/library.html#活动编号` 直达某一节，省略片段默认打开最新一节。暂时没有视频也可以阅读笔记。仅当有证据证明电脑路音轨提前结束、老师路时间已对齐且已生成完整 `audio-tablet.mp3` 时，才设置 `computer_audio_end` 为电脑路音频结束秒数。已知音质问题可用 `audio_quality` 设为 `limited`。
 

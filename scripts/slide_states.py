@@ -1,6 +1,21 @@
 """Conservative animation-state candidates, not semantic slide grouping."""
 import cv2
 import numpy as np
+from replay_errors import Failure, ReplayError, classify
+
+def save_png(path, frame):
+    # OpenCV's filename API may use the Windows ANSI code page. Keep all
+    # filesystem operations in Python and only pass pixels to OpenCV.
+    try:
+        ok, data = cv2.imencode('.png', frame)
+    except cv2.error as exc:
+        raise ReplayError(Failure.PNG) from exc
+    if not ok or data is None or not data.size:
+        raise ReplayError(Failure.PNG)
+    try:
+        path.write_bytes(data.tobytes())
+    except OSError as exc:
+        raise ReplayError(classify(exc) or Failure.FRAME_WRITE) from exc
 
 def thumbnail(frame):
     return cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (640, 360), interpolation=cv2.INTER_AREA)

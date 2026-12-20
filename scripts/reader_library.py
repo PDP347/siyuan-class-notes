@@ -2,6 +2,8 @@
 import json
 import os
 import re
+import time
+import warnings
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
@@ -10,12 +12,43 @@ ASSETS = Path(__file__).resolve().parents[1] / "assets"
 
 
 def publish(path, contents):
-    with NamedTemporaryFile(dir=path.parent, delete=False, mode="wb") as temp:
-        temp.write(contents)
+    if path.is_file() and not path.is_symlink():
+        try:
+            if path.read_bytes() == contents:
+                return
+        except PermissionError:
+            pass
+    temp = NamedTemporaryFile(dir=path.parent, delete=False, mode="wb")
     try:
-        os.replace(temp.name, path)
+        with temp:
+            temp.write(contents)
+        for delay in (0.05, 0.15, 0.4, None):
+            try:
+                os.replace(temp.name, path)
+                break
+            except PermissionError:
+                if delay is None:
+                    raise
+                time.sleep(delay)
     finally:
         Path(temp.name).unlink(missing_ok=True)
+
+
+def reader_html():
+    shell = (ASSETS / "library.html").read_text(encoding="utf-8-sig")
+    bridge = (ASSETS / "reader-bridge.js").read_text(encoding="utf-8-sig")
+    return shell.replace("/* READER_BRIDGE */", bridge).encode()
+
+
+def publish_index(path, contents):
+    # The server can reconstruct these two derived files from the lesson entries.
+    # A lesson's reader-entry.json, on the other hand, must always be committed.
+    try:
+        publish(path, contents)
+    except PermissionError:
+        if not path.is_file():
+            raise
+        warnings.warn(f"{path.name} is locked. The local reader will use live data.")
 
 
 def recording_course(folder):
@@ -70,14 +103,12 @@ def rebuild(root):
     dest.mkdir(parents=True, exist_ok=True)
     if dest.resolve() != dest:
         raise ValueError("课堂目录越界")
-    shell = (ASSETS / "library.html").read_text(encoding="utf-8-sig")
-    bridge = (ASSETS / "reader-bridge.js").read_text(encoding="utf-8-sig")
-    publish(dest / "library.html", shell.replace("/* READER_BRIDGE */", bridge).encode())
+    publish_index(dest / "library.html", reader_html())
     # A concurrent builder can finish between the scan and the atomic replace.
     # Re-scan so the last writer never loses the other lesson.
     while True:
         rows = entries(root)
-        publish(dest / "library.json", json.dumps(rows, ensure_ascii=False).encode())
+        publish_index(dest / "library.json", json.dumps(rows, ensure_ascii=False).encode())
         if entries(root) == rows:
             return rows
 

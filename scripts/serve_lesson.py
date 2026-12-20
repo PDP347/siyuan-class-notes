@@ -14,8 +14,7 @@ def main():
   if os.environ.get('SIYUAN_'+route.upper()):MEDIA.setdefault(a.lesson,{})[route]=os.environ['SIYUAN_'+route.upper()]
  token=secrets.token_urlsafe(32);origin='http://127.0.0.1:18768'
  from batch_queue import BatchQueue
- from reader_library import rebuild
- rebuild(root)
+ from reader_library import entries,reader_html
  queue=BatchQueue(root,MEDIA,None if a.model=="none" else a.model,a.deps);queue.start()
  class Handler(Base):
   def reply(self,code,data):
@@ -26,8 +25,12 @@ def main():
    if self.path=='/api/batch':return self.reply(200,queue.snapshot())
    if self.path=='/library.html':
     self.send_response(302);self.send_header('Location','/0/library.html');self.end_headers();return
-   if self.path=='/batch.html':
-    b=(Path(__file__).resolve().parents[1]/'assets'/'batch.html').read_bytes();self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b);return
+   # Serve the index without replacing files that may be open on Windows.
+   page=self.path.split('?',1)[0]
+   if page=='/0/library.json':return self.reply(200,entries(root))
+   if page in ('/batch.html','/0/library.html'):
+    b=reader_html() if page=='/0/library.html' else (Path(__file__).resolve().parents[1]/'assets'/'batch.html').read_bytes()
+    self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b);return
    if self.path.split('?')[0] in ('/','/workbench.html'):
     self.send_response(302);self.send_header('Location','/batch.html' if a.batch else '/'+a.lesson+'/index.html');self.end_headers();return
    path=unquote(urlparse(self.path).path);parts=Path(path.lstrip('/')).parts

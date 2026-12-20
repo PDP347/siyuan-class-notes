@@ -1,7 +1,9 @@
 import json, sys, tempfile, unittest
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from batch_queue import BatchQueue
+from replay_errors import Failure
 
 def source(ident):
     return f'https://lms.xjtu.edu.cn/course/32333/learning-activity#/{ident}'
@@ -51,6 +53,71 @@ class QueueTests(unittest.TestCase):
         folder=self.root/'10'
         for name in ('audio-status.json','transcript-status.json'):(folder/name).write_text('{"complete":true}')
         self.q.step();self.assertEqual(self.calls,['frames'])
+
+    def test_local_failure_does_not_reopen_video(self):
+        self.connect()
+        self.q.runner=self.q.run_stage
+        self.media['10']['computer']='https://media.xjtu.edu.cn/computer'
+        (self.root/'10/audio-status.json').write_text('{"complete":true}')
+        with patch('batch_queue.subprocess.run') as run:
+            run.return_value.returncode=int(Failure.PERMISSION)
+            self.q.step()
+        row=self.q.snapshot()['jobs'][0]
+        self.assertEqual((row['state'],row['failed_stage']),('failed','frames'))
+        self.assertIn('文件被占用',row['message'])
+        self.assertNotIn('SECRET',self.q.file.read_text(encoding='utf8'))
+        self.assertFalse(row['can_transcribe'])
+        with self.assertRaises(ValueError):
+            self.q.action('transcribe','10')
+
+    def test_resume_only_transcript_after_restart(self):
+        self.connect()
+        self.q.rows[0]['computer']='present'
+        folder=self.root/'10'
+        for name in ('audio-status.json','frames-status.json'):
+            (folder/name).write_text('{"complete":true}')
+        (folder/'audio.ogg').write_bytes(b'fixture')
+        (folder/'slides.json').write_text('[]')
+        self.q.runner=self.q.run_stage
+        with patch('batch_queue.subprocess.run') as run:
+            run.return_value.returncode=int(Failure.MODEL_DOWNLOAD)
+            self.q.step()
+        row=self.q.snapshot()['jobs'][0]
+        self.assertIn('模型下载失败',row['message'])
+        self.assertTrue(row['can_transcribe'])
+        # Older queues didn't store a stage. Keep these eligible if dual inputs exist.
+        self.q.rows[0].pop('failed_stage')
+        self.q.save()
+        q=BatchQueue(self.root,{},'test-model',runner=lambda mode,out:self.calls.append(mode))
+        self.assertTrue(q.snapshot()['jobs'][0]['can_transcribe'])
+        q.action('retry','10')
+        self.assertTrue(q.snapshot()['jobs'][0]['can_transcribe'])
+        q.action('transcribe','10')
+        with self.assertRaises(ValueError):
+            q.action('transcribe','10')
+        q.step()
+        self.assertEqual(self.calls,['transcribe'])
+        self.assertEqual(q.rows[0]['state'],'review')
+        self.assertEqual(q.rows[0]['computer'],'present')
+        self.assertEqual(q.media,{})
+
+    def test_local_resume_rechecks_files_and_model(self):
+        self.connect()
+        row=self.q.rows[0]
+        row.update(state='failed',failed_stage='transcribe')
+        (self.root/'10/audio-status.json').write_text('{"complete":true}')
+        self.assertFalse(self.q.can_transcribe(row))
+        path=self.root/'10/audio.ogg'
+        path.write_bytes(b'fixture')
+        self.assertTrue(self.q.can_transcribe(row))
+        self.q.model=None
+        self.assertFalse(self.q.can_transcribe(row))
+        self.q.model='test-model'
+        self.q.action('transcribe','10')
+        path.unlink()
+        self.q.step()
+        self.assertEqual(self.calls,[])
+        self.assertEqual(row['state'],'failed')
     def test_failure_isolated(self):
         self.connect();self.q.add([source('11')])
         self.q.runner=lambda *args: (_ for _ in ()).throw(RuntimeError('secret url'))

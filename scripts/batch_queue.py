@@ -1,8 +1,20 @@
 """Persistent, sequential material queue. Authentication URLs stay in MEDIA only."""
 import time, json, re, subprocess, sys, threading
 from pathlib import Path
+from replay_errors import ReplayError, MESSAGES, classify
 
 SOURCE = re.compile(r'https://lms\.xjtu\.edu\.cn/course/(\d+)/learning-activity#/([0-9]+)\Z')
+STAGES = {'audio': '提取音频', 'frames': '提取课件候选图', 'transcribe': '语音转文字'}
+MODEL_PHASES = {'cache': '检查本地转录模型', 'huggingface': '下载转录模型 · Hugging Face',
+                'modelscope': '下载转录模型 · ModelScope', 'loading': '加载转录模型'}
+
+
+def complete(folder, name):
+    try:
+        status = json.loads((folder / name).read_text(encoding='utf8'))
+        return isinstance(status, dict) and status.get('complete') is True
+    except (OSError, ValueError):
+        return False
 
 class BatchQueue:
     def __init__(self, root, media, model=None, deps=None, runner=None):
@@ -13,7 +25,10 @@ class BatchQueue:
         self.rows = json.loads(self.file.read_text(encoding='utf8')) if self.file.exists() else []
         for row in self.rows:
             if row['state'] in ('connecting', 'ready', 'processing'):
-                row['state'] = 'queued'
+                if row.pop('local_transcript', False) or row.get('message') == STAGES['transcribe']:
+                    row.update(state='failed', failed_stage='transcribe', message='转录中断，已保留本地素材')
+                else:
+                    row.update(state='queued', message='等待重新连接')
         self.runner = runner or self.run_stage
         self.active = None
         self.save()
@@ -24,13 +39,36 @@ class BatchQueue:
         temp.write_text(json.dumps(self.rows, ensure_ascii=False, indent=2), encoding='utf8')
         temp.replace(self.file)
 
+    def can_transcribe(self, row):
+        if not self.model or row.get('failed_stage') not in (None, 'transcribe'):
+            return False
+        # Older services may have reset a failed job to queued. Without a
+        # recorded stage, only offer the shortcut for a confirmed dual capture.
+        if row.get('computer') != 'present' and row.get('failed_stage') != 'transcribe':
+            return False
+        folder = self.root / row['id']
+        try:
+            if not complete(folder, 'audio-status.json') or complete(folder, 'transcript-status.json'):
+                return False
+            if not (folder / 'audio.ogg').is_file() or not (folder / 'audio.ogg').stat().st_size:
+                return False
+            if row.get('computer') == 'present':
+                if not complete(folder, 'frames-status.json') or not (folder / 'slides.json').is_file():
+                    return False
+            return True
+        except OSError:
+            return False
+
     def snapshot(self):
         with self.lock:
             jobs = json.loads(json.dumps(self.rows))
             for job in jobs:
-                if job['state'] == 'processing' and job['message'] == '语音转文字':
+                if job['state'] in ('failed', 'queued'):
+                    job['can_transcribe'] = self.can_transcribe(job)
+                if job['state'] == 'processing' and job['message'] == STAGES['transcribe']:
                     try:
                         status = json.loads((self.root/job['id']/'transcript-status.json').read_text(encoding='utf8'))
+                        job['message'] = MODEL_PHASES.get(status.get('phase'), job['message'])
                         if status.get('device') in ('cpu','cuda'):
                             job['message'] += ' · ' + ('GPU' if status['device']=='cuda' else 'CPU')
                         if status.get('duration'):
@@ -81,9 +119,15 @@ class BatchQueue:
                     raise ValueError('同时最多连接三节回放')
                 self.media.pop(ident, None)
                 row.update(state='connecting', message='正在连接学校回放')
+            elif action == 'transcribe':
+                if row['state'] not in ('failed','queued') or not self.can_transcribe(row):
+                    raise ValueError('当前无法仅补转录，请检查本地素材和模型设置，或重新检测回放')
+                row.update(state='ready', message='等待用本地音频补转录', local_transcript=True)
             elif action == 'retry':
                 if row['state'] not in ('failed', 'review', 'connecting'):
                     raise ValueError('只能重试失败或待核查任务')
+                row.pop('failed_stage', None)
+                row.pop('refresh_attempts', None)
                 row.update(state='queued', message='等待重新连接')
             elif action == 'failed':
                 if row['state'] != 'connecting':
@@ -104,7 +148,7 @@ class BatchQueue:
         return self.snapshot()
 
     def run_stage(self, mode, folder):
-        command = [sys.executable, str(Path(__file__).with_name('process_replay.py')), mode, '--out', str(folder)]
+        command = [sys.executable, '-X', 'utf8', str(Path(__file__).with_name('process_replay.py')), mode, '--out', str(folder)]
         if self.deps:
             command += ['--deps', self.deps]
         if mode == 'transcribe':
@@ -115,6 +159,8 @@ class BatchQueue:
         for route in ('teacher', 'computer'):
             env['SIYUAN_' + route.upper()] = 'http://127.0.0.1:18768/media/' + folder.name + '/' + route
         result = subprocess.run(command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if result.returncode in MESSAGES:
+            raise ReplayError(result.returncode)
         if result.returncode:
             raise RuntimeError(mode)
 
@@ -129,22 +175,21 @@ class BatchQueue:
             row['state'] = 'processing'
             self.save()
         folder = self.root / row['id']
-        def complete(name):
-            try:
-                return json.loads((folder / name).read_text(encoding='utf8')).get('complete') is True
-            except (OSError, ValueError):
-                return False
+        local = row.get('local_transcript', False)
+        mode = 'transcribe' if local else 'audio'
         try:
             stages = []
-            if not complete('audio-status.json'):
+            if local and not self.can_transcribe(row):
+                raise RuntimeError('Local input changed')
+            if not local and not complete(folder, 'audio-status.json'):
                 stages.append('audio')
-            if self.media.get(row['id'], {}).get('computer') and not complete('frames-status.json'):
+            if not local and self.media.get(row['id'], {}).get('computer') and not complete(folder, 'frames-status.json'):
                 stages.append('frames')
-            if self.model and not complete('transcript-status.json'):
+            if self.model and not complete(folder, 'transcript-status.json'):
                 stages.append('transcribe')
             for mode in stages:
                 with self.lock:
-                    row['message'] = {'audio':'提取音频', 'frames':'提取课件候选图', 'transcribe':'语音转文字'}[mode]
+                    row['message'] = STAGES[mode]
                     self.save()
                 started = time.monotonic()
                 self.runner(mode, folder)
@@ -160,15 +205,22 @@ class BatchQueue:
                             pass
                     self.save()
             with self.lock:
+                row.pop('local_transcript', None)
+                row.pop('failed_stage', None)
                 row.update(state='review', message='素材就绪，等待当前 AI 核查课件与生成纪要' if self.model else '素材已提取；未配置转录模型，等待 AI 继续')
-                row['computer'] = 'present' if self.media.get(row['id'], {}).get('computer') else 'unknown'
+                if not local:
+                    row['computer'] = 'present' if self.media.get(row['id'], {}).get('computer') else 'unknown'
                 self.save()
-        except Exception:
+        except Exception as exc:
             with self.lock:
-                if mode in ('audio', 'frames') and row.get('refresh_attempts', 0) < 1:
-                    row.update(state='queued', message='媒体处理失败，等待自动刷新视频源', refresh_attempts=row.get('refresh_attempts', 0)+1)
+                reason = classify(exc)
+                row.pop('local_transcript', None)
+                if reason is None and mode in ('audio', 'frames') and row.get('refresh_attempts', 0) < 1:
+                    row.update(state='queued', message=STAGES[mode]+'失败，等待自动刷新视频源', refresh_attempts=row.get('refresh_attempts', 0)+1)
                 else:
-                    row.update(state='failed', message='处理失败，已保留完成的素材；检查连接、依赖和磁盘后重试')
+                    hint = '请检查音频、模型和运行环境' if mode == 'transcribe' else '请检查学校回放是否可播放和 FFmpeg 是否可用'
+                    message = STAGES[mode]+'失败 · '+MESSAGES.get(reason, hint)+'。已保留完成的素材。'
+                    row.update(state='failed', failed_stage=mode, message=message)
                 self.save()
         finally:
             with self.lock:

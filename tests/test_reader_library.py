@@ -2,6 +2,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -47,6 +48,27 @@ class ReaderLibrary(unittest.TestCase):
             root = Path(tmp) / 'new'
             self.assertEqual(rebuild(root), [])
             self.assertTrue((root / '0' / 'library.html').is_file())
+
+    def test_unchanged_and_locked_reader_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rebuild(root)
+            with patch('reader_library.os.replace') as replace:
+                self.assertEqual(rebuild(root), [])
+                replace.assert_not_called()
+            shell = root/'0/library.html'
+            shell.write_text('older')
+            with patch('reader_library.os.replace', side_effect=PermissionError()), patch('reader_library.time.sleep'):
+                with self.assertWarnsRegex(UserWarning, 'library.html'):
+                    self.assertEqual(rebuild(root), [])
+                self.assertEqual(shell.read_text(), 'older')
+                folder = root/'12'
+                folder.mkdir()
+                with self.assertRaises(PermissionError):
+                    register(folder, {'title':'test', 'date':'today'})
+            self.assertEqual(len(list((root/'0').iterdir())), 2)
+            rebuild(root)
+            self.assertIn('readerBridge', shell.read_text(encoding='utf8'))
 
     def test_unrelated_output_is_not_registered(self):
         with tempfile.TemporaryDirectory() as tmp:

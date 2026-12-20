@@ -246,6 +246,19 @@ function jobElement(row){
   const link=document.createElement('a');link.textContent='打开笔记 ↗';link.className='read-note';
   link.href='/0/library.html#'+row.id;link.target='_blank';link.rel='noopener';meta.prepend(link);
  }
+ if(row.can_transcribe&&(row.state==='failed'||(row.state==='queued'&&!running))){
+  const b=document.createElement('button');b.textContent='仅补转录';
+  b.title='使用本地音频，不打开学校回放，不重复抽帧';
+  b.onclick=async()=>{
+   b.disabled=true;
+   try{
+    await post('/api/batch',{action:'transcribe',lesson:row.id});
+    $('status').textContent='已加入本地转录队列。无需重新连接回放或点击开始。';
+    await refresh();
+   }catch(e){reportError(e);b.disabled=false}
+  };
+  meta.append(b);
+ }
  if(row.state==='failed'||row.state==='review'||(row.state==='connecting'&&!running)){
   const b=document.createElement('button');b.textContent='重新检测 / 续跑';
   b.onclick=async()=>{try{
@@ -256,7 +269,7 @@ function jobElement(row){
  }
  const small=document.createElement('small');small.textContent='电脑路：'+(row.computer==='present'?'已检测':'待确认');
  for(const [k,name] of [['audio','音频'],['frames','抽帧'],['transcribe','转录']]){
-  if(Number.isFinite(row.elapsed?.[k]))small.textContent+=' · '+name+(k==='transcribe'&&row.device?((row.device==='cuda'?' GPU':' CPU')+' '+(row.model||'')):'')+' '+row.elapsed[k]+' 秒';
+  if(Number.isFinite(row.elapsed?.[k]))small.textContent+=' · '+name+(k==='transcribe'&&row.device?((row.device==='cuda'?' GPU':' CPU')+' '+(row.model||'')):'')+'耗时 '+row.elapsed[k]+' 秒';
  }
  meta.append(small);d.append(label,meta);return d;
 }

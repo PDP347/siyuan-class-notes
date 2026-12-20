@@ -22,6 +22,11 @@ function replay(c,n,name,date='2026-11-09',room='北楼-108'){
   if(p!=='/api/batch')return r.abort();
   if(r.request().method()==='POST'){
    const data=r.request().postDataJSON();calls.push(data.action);
+   if(data.action==='transcribe'){
+    const row=jobs.find(job=>job.id===data.lesson);
+    assert.ok(row.can_transcribe);
+    Object.assign(row,{state:'ready',message:'等待用本地音频补转录',can_transcribe:false});
+   }
    if(data.action==='add')for(const url of data.sources){
     if(!jobs.some(j=>j.source===url))jobs.push({source:url,id:url.split('/').at(-1),title:data.titles[url],state:'queued',message:'等待连接'});
    }
@@ -101,6 +106,16 @@ function replay(c,n,name,date='2026-11-09',room='北楼-108'){
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await all.click();await checkSelection(0,'none');
  assert.ok(calls.every(action=>action==='add'));assert.deepEqual(errors,[]);
+ Object.assign(jobs.at(-1),{state:'failed',message:'转录模型下载失败',can_transcribe:true,elapsed:{audio:179.9,frames:82.8}});
+ await page.evaluate(()=>refresh());
+ const failed=page.locator('#jobs [data-state="failed"]');
+ assert.match(await failed.textContent(),/音频耗时 179.9 秒 · 抽帧耗时 82.8 秒/);
+ const pos=calls.length;
+ await failed.getByText('仅补转录').click();
+ await page.getByText('等待用本地音频补转录').waitFor();
+ assert.deepEqual(calls.slice(pos),['transcribe']);assert.deepEqual(errors,[]);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ console.log('PASS: stage timings and local transcription retry without school video');
  console.log('PASS: scoped select all, clear, partial selection, disabled rows and new arrivals');
  console.log('PASS: automatic collection, variable course IDs, paging, recent tab, same name, hidden selections, sorting, empty response, opt-out, 119-row import, mobile, no automatic starts.');
  }finally{await browser.close()}

@@ -43,4 +43,20 @@ python scripts/serve_lesson.py --root OUTPUT_PARENT --batch --model auto --deps 
 - 队列 `batch-queue.json` 中 `review` 表示素材就绪，**不是纪要已经审核完成**。当前宿主 AI 接着逐节检查 transcript.json、slide-states.html，按动画审核要求选图、核查公式，生成 notes.html、学习页与导出。沿用单节质量流程，不能调用另一平台替代当前宿主审稿。
 - 同一批内自动去重，不覆盖已有 notes.html、选图或成品。恢复依据各阶段 complete 标记；旧音频缺少完成标记时会重新提取。
 
-本地自动测试覆盖队列逻辑，不等于已在学校真实播放器验证自动连续连接。
+## 失败后如何继续
+
+「音频耗时」「抽帧耗时」显示这两个阶段分别花了多久。要看课程时长，请查看学校回放播放器的总时长。
+
+1. **只剩转录**时，确认本机能取得模型，点该节旁的「仅补转录」即可加入队列。无需勾选或再次点击开始。服务复用已有的 `audio.ogg`，从上次保存的转录位置继续。双路课需有课件完成标记和候选清单。旧版失败或等待连接的双路记录也会检查这些条件。
+2. **没有「仅补转录」按钮**时，先根据失败提示检查对应依赖、文件占用、磁盘空间或学校播放器。点「重新检测 / 续跑」后确认该节已勾选，再点「开始所选回放」。如果已是「等待连接」，直接勾选这一节开始即可。按完成标记复用素材，抽帧中断会重跑抽帧阶段。
+3. 更新程序后，保留原输出目录及各节素材，重启批处理服务并刷新页面。遇到目录页被占用时，服务仍可根据已登记的笔记提供最新列表。
+
+## 转录模型下载
+
+已下载完整的 faster-whisper 模型时，用 `--model "模型文件夹的完整路径"` 指向包含 `model.bin`、`config.json`、`tokenizer.json` 及配套词表等文件的 CTranslate2 模型目录。显式路径缺文件时会提示检查目录，不会自动改用其他模型。
+
+默认先找缓存。若需联网，先尝试 Hugging Face。默认的 [large-v3-turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo) 和 [small](https://huggingface.co/Systran/faster-whisper-small) 下载失败时可自动从 ModelScope 获取同款文件。备用下载仅请求公开模型文件，逐文件核对大小和 SHA-256 后写入用户主目录的 `.cache/siyuan-class-notes/模型名`。课堂音频在本机转录。
+
+可在启动服务前设置环境变量 `SIYUAN_MODEL_SOURCE`。默认值为 `auto`。在 PowerShell 中可先执行 `$env:SIYUAN_MODEL_SOURCE='modelscope'`，让上述两款模型直接使用备用下载源。设为 `hf` 只从 Hugging Face 下载，设为 `offline` 只用本地模型和缓存。已有的 `HF_HUB_OFFLINE=1` 同样禁止下载。
+
+本地自动测试覆盖队列逻辑。学校播放器还需在登录后的浏览器验证。
