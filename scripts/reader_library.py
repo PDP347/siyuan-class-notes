@@ -40,6 +40,18 @@ def reader_html():
     return shell.replace("/* READER_BRIDGE */", bridge).encode()
 
 
+def with_video_zoom(page):
+    """Upgrade existing classroom players in memory, without rebuilding notes."""
+    if ('id="classroom-zoom"' in page or 'class="video-head"' not in page
+            or 'id="video-refresh-script"' not in page or '<video id="teacher"' not in page):
+        return page
+    body, closing, tail = page.rpartition('</html>')
+    if not closing:
+        return page
+    js = (ASSETS / 'classroom-zoom.js').read_text(encoding='utf-8-sig')
+    return body + '<script id="classroom-zoom">' + js + '</script>' + closing + tail
+
+
 def publish_index(path, contents):
     # The server can reconstruct these two derived files from the lesson entries.
     # A lesson's reader-entry.json, on the other hand, must always be committed.

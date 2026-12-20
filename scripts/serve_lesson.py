@@ -14,11 +14,13 @@ def main():
   if os.environ.get('SIYUAN_'+route.upper()):MEDIA.setdefault(a.lesson,{})[route]=os.environ['SIYUAN_'+route.upper()]
  token=secrets.token_urlsafe(32);origin='http://127.0.0.1:18768'
  from batch_queue import BatchQueue
- from reader_library import entries,reader_html
+ from reader_library import entries,reader_html,with_video_zoom
  queue=BatchQueue(root,MEDIA,None if a.model=="none" else a.model,a.deps);queue.start()
  class Handler(Base):
   def reply(self,code,data):
    b=json.dumps(data).encode();self.send_response(code);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
+  def reply_html(self,b):
+   self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
   def do_GET(self):
    if self.headers.get('Host')!='127.0.0.1:18768':return self.send_error(403)
    if self.path=='/api/session':return self.reply(200,{'token':token})
@@ -30,12 +32,19 @@ def main():
    if page=='/0/library.json':return self.reply(200,entries(root))
    if page in ('/batch.html','/0/library.html'):
     b=reader_html() if page=='/0/library.html' else (Path(__file__).resolve().parents[1]/'assets'/'batch.html').read_bytes()
-    self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b);return
+    return self.reply_html(b)
    if self.path.split('?')[0] in ('/','/workbench.html'):
     self.send_response(302);self.send_header('Location','/batch.html' if a.batch else '/'+a.lesson+'/index.html');self.end_headers();return
    path=unquote(urlparse(self.path).path);parts=Path(path.lstrip('/')).parts
    if path.startswith('/media/'):return super().do_GET()
    if not (len(parts)>=2 and parts[0].isdigit() and '..' not in parts and Path(path).suffix.lower() in ('.html','.png','.jpg','.jpeg','.json','.mp3','.ogg','.pdf','.pptx')):return self.send_error(404)
+   if len(parts)==2 and parts[1]=='index.html':
+    file=root/parts[0]/'index.html'
+    if file.resolve()!=file or not file.is_file():return self.send_error(404)
+    raw=file.read_bytes()
+    if b'id="classroom-zoom"' not in raw and b'id="video-refresh-script"' in raw:
+     raw=with_video_zoom(raw.decode('utf8')).encode('utf8')
+    return self.reply_html(raw)
    return super().do_GET()
   def do_POST(self):
    if self.headers.get('Host')!='127.0.0.1:18768' or self.headers.get('Origin')!=origin or self.headers.get('X-Session')!=token:return self.send_error(403)

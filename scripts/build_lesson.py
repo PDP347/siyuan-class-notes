@@ -1,7 +1,7 @@
 """Build the reviewed AI lesson from extracted frames, preserving the reusable layout."""
 import json,re,html,argparse
 from pathlib import Path
-from reader_library import register
+from reader_library import register, with_video_zoom
 from export_highlights import build_highlights
 from lesson_quality import formula_notes, math_assets, corrected_rows
 p=argparse.ArgumentParser();p.add_argument('--out',required=True);args=p.parse_args()
@@ -81,6 +81,6 @@ page=page.replace('</html>', '<script id="classroom-captions">'+(Path(__file__).
 desktop='<style id="classroom-desktop">'+asset('classroom-desktop.css')+'</style>'
 page=page.replace('<header>',desktop+'<header>',1)
 page=page.replace('</html>', '<script id="desktop-controls">'+asset('classroom-desktop.js')+'</script></html>')
-(ROOT/'index.html').write_text(math_assets(page),encoding='utf8')
+(ROOT/'index.html').write_text(with_video_zoom(math_assets(page)),encoding='utf8')
 register(ROOT,data)
 print(ROOT/'index.html')

@@ -36,6 +36,7 @@ class Quality(unittest.TestCase):
                 self.assertIn(r'G_h(s)=\frac',page)
                 self.assertEqual('<details class="math-proof">' in page,name!='highlights')
                 self.assertNotIn('<details class="math-proof" open',page)
+                self.assertEqual(page.count('id="classroom-zoom"'), 1 if name=='index' else 0)
                 if name=='tablet':
                     self.assertIn('零阶保持器',page.split(',transcript=')[-1])
             data['caption_terms'][0]['slide']='absent'

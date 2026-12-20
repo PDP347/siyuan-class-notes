@@ -6,10 +6,19 @@ from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from reader_library import register, rebuild
+from reader_library import register, rebuild, with_video_zoom
 
 
 class ReaderLibrary(unittest.TestCase):
+    def test_upgrade_only_desktop_players_once(self):
+        player = ('<html><div class="video-head"></div><video id="teacher"></video>'
+                  '<script id="video-refresh-script"></script></html>')
+        result = with_video_zoom(player)
+        self.assertIn('id="classroom-zoom"', result)
+        self.assertEqual(with_video_zoom(result), result)
+        audio = player.replace('<video id="teacher"></video>', '<audio id="offline-audio"></audio>')
+        self.assertEqual(with_video_zoom(audio), audio)
+
     def test_group_order_rebuild_and_privacy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

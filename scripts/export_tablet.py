@@ -8,6 +8,7 @@ rows=corrected_rows(root,data)
 page=(root/'index.html').read_text(encoding='utf8')
 page=re.sub(r'<style id="classroom-desktop">[\s\S]*?</style>', '', page)
 page=re.sub(r'<script id="desktop-controls">[\s\S]*?</script>', '', page)
+page=re.sub(r'<script id="classroom-zoom">[\s\S]*?</script>', '', page)
 # Re-export older lessons with the current shared palette and caption UI.
 for name in ('classroom-themes', 'classroom-captions'):
     script=(Path(__file__).resolve().parents[1]/'assets'/(name+'.js')).read_text(encoding='utf-8-sig')
